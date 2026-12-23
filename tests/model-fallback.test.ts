@@ -30,6 +30,24 @@ describe("model fallback", () => {
     expect(shouldFallBack(apiError(429))).toBe(true);
   });
 
+  it("moves on when a model accepts the request but never starts answering", async () => {
+    const hanging = new MockLanguageModelV4({ modelId: "hangs", doStream: async () => ({ stream: new ReadableStream<LanguageModelV4StreamPart>({ start(c) { c.enqueue({ type: "stream-start", warnings: [] }); } }) }) });
+    const neverResponds = new MockLanguageModelV4({ modelId: "silent", doStream: () => new Promise(() => {}) });
+    const m = new FallbackModel([hanging, neverResponds, answering("third", "hello")], undefined, 50);
+    expect(await run(m)).toBe("hello");
+    expect([...m.used]).toEqual(["third"]);
+  });
+
+  it("reports a stall as a timeout error when every model stalls, instead of ending silently", async () => {
+    const neverResponds = new MockLanguageModelV4({ modelId: "silent", doStream: () => new Promise(() => {}) });
+    const m = new FallbackModel([neverResponds], undefined, 50);
+    const errors: string[] = [];
+    for await (const part of streamText({ model: m, prompt: "hi", maxRetries: 0 }).fullStream) {
+      if (part.type === "error") errors.push(String((part.error as Error).message));
+    }
+    expect(errors.join(" ")).toMatch(/did not start answering .*timeout/); // explainLlmError turns this into "took too long"
+  });
+
   it("uses only the main model when it works", async () => {
     const m = new FallbackModel([answering("main", "ok"), answering("second", "no")]);
     expect(await run(m)).toBe("ok");

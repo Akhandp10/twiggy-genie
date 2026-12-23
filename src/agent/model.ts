@@ -2,7 +2,7 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
+import type { LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
 
 export type Provider = "gemini" | "groq" | "openrouter";
 const DEFAULT_MODEL: Record<Provider, string> = {
@@ -44,15 +44,25 @@ function providerModel(provider: Provider, apiKey: string | undefined, id: strin
   }
 }
 
-/** Rate limits, quota and overload: worth trying another model. Bad requests and bad keys are not. */
+/** A model that accepted the request but hasn't started answering in time (seen with busy free tiers). */
+export class LlmStalledError extends Error {
+  constructor(label: string, ms: number) {
+    super(`${label} did not start answering within ${Math.round(ms / 1000)} s (timeout)`);
+    this.name = "LlmStalledError";
+  }
+}
+
+/** Rate limits, quota, overload and stalls: worth trying another model. Bad requests and bad keys are not. */
 export function shouldFallBack(error: unknown): boolean {
-  const e = error as { statusCode?: number; message?: string };
-  return e?.statusCode === 429 || e?.statusCode === 503 || e?.statusCode === 500 || /quota|rate.?limit|overloaded|high demand|resource.?exhausted/i.test(e?.message ?? "");
+  const e = error as { statusCode?: number; message?: string; name?: string };
+  return e?.name === "LlmStalledError" || e?.statusCode === 429 || e?.statusCode === 503 || e?.statusCode === 500 || /quota|rate.?limit|overloaded|high demand|resource.?exhausted/i.test(e?.message ?? "");
 }
 
 /**
  * A model that tries each underlying model in order. The switch happens before any output is streamed
  * (the provider reports 429/503 when the request starts), so a reply never mixes two models.
+ * A model that hasn't sent its first output within `firstChunkMs` is cancelled and the next one tried:
+ * without this, one stalled request ate the whole turn's time limit and the user saw nothing.
  * One instance per chat turn; `used` lists the models that answered in this turn.
  */
 export class FallbackModel implements LanguageModelV4 {
@@ -62,16 +72,20 @@ export class FallbackModel implements LanguageModelV4 {
   readonly supportedUrls: LanguageModelV4["supportedUrls"];
   readonly used = new Set<string>();
   /** `labels[i]` names models[i] in logs and metadata, e.g. "groq:openai/gpt-oss-120b". */
-  constructor(private readonly models: LanguageModelV4[], private readonly labels: string[] = models.map((m) => m.modelId)) {
+  constructor(
+    private readonly models: LanguageModelV4[],
+    private readonly labels: string[] = models.map((m) => m.modelId),
+    private readonly firstChunkMs = Number(process.env.LLM_FIRST_CHUNK_MS) || 20_000,
+  ) {
     this.provider = models[0]!.provider;
     this.modelId = models[0]!.modelId;
     this.supportedUrls = models[0]!.supportedUrls;
   }
-  private async attempt<T>(run: (m: LanguageModelV4) => PromiseLike<T>): Promise<T> {
+  private async attempt<T>(run: (m: LanguageModelV4, label: string) => PromiseLike<T>): Promise<T> {
     let last: unknown;
     for (const [i, m] of this.models.entries()) {
       try {
-        const out = await run(m);
+        const out = await run(m, this.labels[i]!);
         this.used.add(this.labels[i]!);
         return out;
       } catch (e) {
@@ -83,7 +97,38 @@ export class FallbackModel implements LanguageModelV4 {
     throw last;
   }
   doGenerate(options: LanguageModelV4CallOptions) { return this.attempt((m) => m.doGenerate(options)); }
-  doStream(options: LanguageModelV4CallOptions) { return this.attempt((m) => m.doStream(options)); }
+  doStream(options: LanguageModelV4CallOptions) {
+    return this.attempt(async (m, label) => {
+      const ctl = new AbortController();
+      const abortSignal = options.abortSignal ? AbortSignal.any([options.abortSignal, ctl.signal]) : ctl.signal;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stalled = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => { const e = new LlmStalledError(label, this.firstChunkMs); ctl.abort(e); reject(e); }, this.firstChunkMs);
+      });
+      stalled.catch(() => {});
+      try {
+        const result = await Promise.race([m.doStream({ ...options, abortSignal }), stalled]);
+        // Wait for the first real output (stream-start is emitted locally, before the provider answers).
+        const reader = result.stream.getReader();
+        const head: LanguageModelV4StreamPart[] = [];
+        let ended = false;
+        for (;;) {
+          const r = await Promise.race([reader.read(), stalled]);
+          if (r.done) { ended = true; break; }
+          head.push(r.value);
+          if (r.value.type !== "stream-start") break;
+        }
+        const stream = new ReadableStream<LanguageModelV4StreamPart>({
+          start(c) { head.forEach((p) => c.enqueue(p)); if (ended) c.close(); },
+          async pull(c) { const r = await reader.read(); if (r.done) c.close(); else c.enqueue(r.value); },
+          cancel(reason) { return reader.cancel(reason); },
+        });
+        return { ...result, stream };
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+  }
 }
 
 export function genieModel(): FallbackModel {

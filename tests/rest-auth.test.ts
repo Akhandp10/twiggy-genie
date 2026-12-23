@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { eq } from "drizzle-orm";
 import { createApp } from "../src/app.js";
 import { db } from "../src/db/client.js";
 import { authTokens, users } from "../src/db/schema.js";
 import { authenticate, hashToken } from "../src/domain/users.js";
+import { setClock } from "../src/lib/clock.js";
+import { NOON } from "./helpers.js";
 
 const app = createApp();
 const email = () => `u${Math.random().toString(36).slice(2)}@example.com`;
@@ -101,14 +103,16 @@ describe("POST /api/eval/token", () => {
 });
 
 describe("REST order flow", () => {
+  // Opening hours depend on the time of day: pin it to noon IST so this runs the same at any hour.
+  beforeAll(() => setClock(NOON));
+  afterAll(() => setClock(undefined));
   it("search -> add -> preview -> place -> track, with stable error shapes", async () => {
     const t = (await request(app).post("/api/eval/token").send({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" })).body.token as string;
     const s = await request(app).post("/api/search").set(auth(t)).send({ cuisine: "South Indian", limit: 3 });
     expect(s.status).toBe(200);
     expect(s.body.results.length).toBeGreaterThan(0);
     const dish = s.body.results.find((r: { restaurant: { open_now: boolean } }) => r.restaurant.open_now)?.dish_id;
-    // The real clock decides opening hours here; the dataset's 10:00-23:00 places may be closed at night.
-    if (!dish) return;
+    expect(dish).toBeDefined();
     expect((await request(app).post("/api/cart/items").set(auth(t)).send({ dish_id: dish })).status).toBe(200);
     const conflict = await request(app).post("/api/cart/items").set(auth(t)).send({ dish_id: "D0002" });
     expect(conflict.status).toBe(422);

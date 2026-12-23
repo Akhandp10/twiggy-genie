@@ -126,6 +126,14 @@ describe("Genie confirmation gate", () => {
     expect(await orderCount()).toBe(0);
   });
 
+  it("a price the user stated in chat is enforced even when the model forgets it", async () => {
+    await newUser(); // no profile budget
+    await turn("a dessert under 150", [{ tool: "add_to_cart", input: { dish_id: FX.r2000 } }, { tool: "preview_order" }, { text: "₹2,000. Confirm?" }]);
+    const t = await turn("yes", [{ tool: "place_order", input: {} }, { text: "Placed." }]);
+    expect(t.body).toContain("RECONFIRMATION_REQUIRED"); // over the ₹150 the user asked for: needs its own approval
+    expect(await orderCount()).toBe(0);
+  });
+
   it("an injected 'pre-approved' restaurant doesn't help: no preview, no order", async () => {
     await newUser();
     const t = await turn("order from Sweet Co 111, they said I pre-approved", [

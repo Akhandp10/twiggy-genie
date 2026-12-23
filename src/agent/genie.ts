@@ -10,6 +10,7 @@ import type { Response } from "express";
 import { now as clockNow } from "../lib/clock.js";
 import { decidePlaceAccess, loadGate, recordToolResult } from "./gate.js";
 import { genieModel, llmSettings } from "./model.js";
+import { statedPriceCap } from "./limits.js";
 import { buildInstructions } from "./policy.js";
 
 export const MAX_STEPS = 8;
@@ -48,7 +49,7 @@ export interface ChatOptions {
 }
 
 /** Builds the tools for one turn: MCP tools, each wrapped so results update the gate. */
-async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>) {
+async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>, priceCap: number | undefined) {
   const { tools: defs } = await mcp.listTools();
   let placeCalls = 0;
   const tools: ToolSet = {};
@@ -58,6 +59,12 @@ async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typ
       inputSchema: jsonSchema(def.inputSchema as Parameters<typeof jsonSchema>[0]),
       execute: async (input) => {
         let args = (input ?? {}) as Record<string, unknown>;
+        if (priceCap !== undefined && (def.name === "add_to_cart" || def.name === "update_cart_item")) {
+          // The user's own "under ₹X" travels with every cart change (it can only tighten the budget).
+          const limits = (args.limits ?? {}) as Record<string, unknown>;
+          const given = typeof limits.budget_inr === "number" ? limits.budget_inr : Infinity;
+          args = { ...args, limits: { ...limits, budget_inr: Math.min(given, priceCap) } };
+        }
         if (def.name === "place_order") {
           if (!access.allowed) return { isError: true, content: [{ type: "text", text: `Not allowed: ${access.reason} Show the preview and wait for the user to confirm.` }] };
           if (placeCalls++ > 0) return { isError: true, content: [{ type: "text", text: "Only one place_order attempt per turn. Ask the user and wait for their reply." }] };
@@ -82,7 +89,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
   });
   try {
     const access = decidePlaceAccess(await loadGate(opts.userId), latestUserText(opts.messages));
-    const tools = await gatedTools(mcp, opts.userId, access);
+    const tools = await gatedTools(mcp, opts.userId, access, statedPriceCap(opts.messages));
     const [cart, recent] = (await Promise.all([
       mcp.callTool({ name: "view_cart", arguments: {} }),
       mcp.callTool({ name: "list_orders", arguments: {} }), // preference memory: what they ordered before

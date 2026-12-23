@@ -3,6 +3,7 @@ import type { LanguageModel } from "ai";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { ZodError } from "zod";
+import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pool } from "./db/client.js";
@@ -12,6 +13,11 @@ import { chatRouter } from "./rest/chat.js";
 import { mcpRouter } from "./mcp/http.js";
 
 
+/** The code version being served (Render sets RENDER_GIT_COMMIT); evals record it. */
+const BUILD_COMMIT = (process.env.RENDER_GIT_COMMIT ?? (() => {
+  try { return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return "unknown"; }
+})()).slice(0, 7);
+
 export function createApp(opts: { testModel?: LanguageModel } = {}) {
   const app = express();
   app.set("trust proxy", 1); // behind the host's proxy: rate limits use the real client IP
@@ -19,7 +25,7 @@ export function createApp(opts: { testModel?: LanguageModel } = {}) {
 
   app.get("/health", async (_req, res) => {
     await pool.query("select 1");
-    res.json({ ok: true });
+    res.json({ ok: true, commit: BUILD_COMMIT });
   });
   app.use("/api", (_req, res, next) => { if (opts.testModel) res.locals.testModel = opts.testModel; next(); }, chatRouter);
   app.use("/api", api);

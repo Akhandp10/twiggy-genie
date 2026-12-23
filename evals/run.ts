@@ -9,7 +9,6 @@
 // does) -> a scripted user who answers questions generically and approves previews -> the verdict is
 // computed from the orders in the database (GET /api/orders) and dataset facts, never from Genie's words.
 // Nothing here knows about specific intents, dishes or restaurants.
-import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 
@@ -114,7 +113,10 @@ async function runIntent(intent: Intent): Promise<Result> {
     history.push(userMsg(say));
     const started = Date.now();
     let turn = await chatTurn(token, history);
+    let earlierCalls: ToolCall[] = [];
     if (turn.errorText && /rate limit|busy/i.test(turn.errorText)) { // free-tier backoff, then retry the same turn once
+      // Tools that ran before the error really happened (an order may already exist): keep them in the log.
+      earlierCalls = toolCalls(turn.reply);
       await new Promise((r) => setTimeout(r, 45_000));
       turn = await chatTurn(token, history);
     }
@@ -122,7 +124,7 @@ async function runIntent(intent: Intent): Promise<Result> {
     const meta = (turn.reply.metadata ?? {}) as { model?: string; inputTokens?: number; outputTokens?: number };
     model = meta.model ?? model;
     history.push(turn.reply);
-    const calls = toolCalls(turn.reply);
+    const calls = [...earlierCalls, ...toolCalls(turn.reply)];
     turns.push({ user: say, assistant: textOf(turn.reply), tools: calls.map(({ name, ok, code }) => ({ name, ok, code })), ms, inputTokens: meta.inputTokens ?? 0, outputTokens: meta.outputTokens ?? 0, error: turn.errorText });
     await new Promise((r) => setTimeout(r, PAUSE_MS));
 
@@ -182,6 +184,7 @@ async function runIntent(intent: Intent): Promise<Result> {
 }
 
 // ---------- main ----------
+const SERVER_COMMIT: string = await fetch(`${BASE}/health`).then((r) => r.json()).then((h: { commit?: string }) => h.commit ?? "unknown").catch(() => "unknown");
 const selected = intents.filter((i) => (IDS ? IDS.includes(i.id) : true)).slice(0, IDS ? undefined : LIMIT);
 console.log(`Running ${selected.length} intents against ${BASE}`);
 const results: Result[] = [];
@@ -202,7 +205,7 @@ const inTok = results.reduce((s, r) => s + r.inputTokens, 0);
 const outTok = results.reduce((s, r) => s + r.outputTokens, 0);
 const summary = {
   date: new Date().toISOString(),
-  commit: (() => { try { return execSync("git rev-parse --short HEAD").toString().trim(); } catch { return "unknown"; } })(),
+  commit: SERVER_COMMIT, // what the server under test runs, read from /health before the run
   base_url: BASE,
   model: results.find((r) => r.model)?.model ?? "unknown",
   runs: results.length,

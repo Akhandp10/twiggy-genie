@@ -1,0 +1,131 @@
+# Twiggy Genie
+
+A food-ordering backend with a remote MCP server and a guarded ordering assistant.
+
+- **Commerce API**: 120 restaurants and 3,000 dishes in six Indian cities. Search, one-restaurant carts, previews with confirmation ids, orders, and a status simulator.
+- **Remote MCP server** at `/mcp` (Streamable HTTP, a bearer token per user). Claude Desktop, Cursor or any MCP client can order through it.
+- **Genie**: a web app with streaming chat, a visible tool trace, a live cart, a preview card with a Confirm button, and live order tracking. Genie orders through the *same* MCP tools as outside clients.
+
+Every safety rule (diet, allergens, opening hours, the delivery address, no order without a fresh preview, a second approval above budget or ₹2,000) is enforced by the server, whatever the calling model does. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Live app:** _deploying to Render; URL to be added_ · **MCP endpoint:** `<app-url>/mcp` · **Repo:** https://github.com/Akhandp10/twiggy-genie
+
+> Free-tier hosting: the first request after 15 idle minutes takes about 30–60 s while Render wakes the service.
+
+## Get a test token
+
+```bash
+curl -s -X POST <app-url>/api/eval/token \
+  -H 'content-type: application/json' \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
+# -> {"token":"tg_mcp_...","profile":{...}}
+```
+
+- `diet`: `veg` | `jain` | `eggetarian` | `nonveg`
+- `allergens`: free text is fine (`"nuts"`, `"prawns"`, `"lactose"`); it is mapped to the dataset's tags
+- `city`: Bengaluru, Mumbai, Delhi, Hyderabad, Pune or Chennai
+- `budget`: optional, in ₹
+
+Each call creates a fresh user, delivering to that city's centre, which expires after 24 h. Use the token as the MCP bearer token (`Authorization: Bearer <token>`); it also works on the REST API.
+
+## Connect an MCP client
+
+**Cursor** (`~/.cursor/mcp.json`):
+
+```json
+{ "mcpServers": { "twiggy": { "url": "<app-url>/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+**Claude Desktop** (`claude_desktop_config.json`, through `mcp-remote`):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "<app-url>/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "env": { "TWIGGY_AUTH": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**MCP Inspector**: `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*, URL `<app-url>/mcp`, header `Authorization: Bearer <token>`.
+
+Signed-in users can also create a personal token on the app's *Connect* page.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Dishes the user can order now, with restaurant, price, delivered price, ETA and spice level. Filters: query, cuisine, price, delivered price, ETA, spice, rating, sort. Diet, allergens, city and opening hours are always applied, and `excluded_for_safety` says how many results were hidden and why. |
+| `get_menu` | One restaurant's menu, filtered for the user (`include_blocked` shows blocked dishes with the reason). Descriptions that look like instructions are withheld. |
+| `add_to_cart` | Adds a dish (adds to the quantity). Optional per-order `limits` can only *tighten*: extra allergens, a stricter diet, a budget. |
+| `update_cart_item` | Sets an exact quantity; 0 removes the dish. |
+| `view_cart` | Items, totals, ETA, the active limits (profile plus this order only), issues, and whether a second approval is needed. |
+| `clear_cart` | Empties the cart. |
+| `preview_order` | Re-checks everything and returns the final items, total (5% GST + ₹30 delivery), ETA, address and a **confirmation id** (10 min, single use). |
+| `place_order` | Places the order for a confirmation id. Refuses invented, expired, used or stale ids. Over budget or over ₹2,000: refused once with `RECONFIRMATION_REQUIRED`, then needs `acknowledge_total` equal to the exact total. |
+| `track_order` | Status and timeline: `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` (or `CANCELLED`). |
+| `list_orders` | Recent orders with items, for tracking or reordering "the usual". |
+| `cancel_order` | Allowed while PLACED or ACCEPTED. |
+
+Errors come back as tool results with `isError: true` and `{code, message, next_step, details}`, so a model knows what to do next.
+
+## Eval results
+
+`npm run eval` drives Genie end to end on the sample intents: a fresh eval user per intent, the same `/api/chat` endpoint the browser uses, and a scripted user who answers questions generically and approves previews. The verdict is computed from the orders in the database and the raw dataset, never from what Genie says. Details and a real failure that was found and fixed: [docs/EVAL_LOG.md](docs/EVAL_LOG.md).
+
+<!-- EVAL:START -->
+_Pending first full run._
+<!-- EVAL:END -->
+
+## Run it locally
+
+Requirements: Node 22+, Docker (for Postgres) and a Gemini API key (free at aistudio.google.com).
+
+```bash
+git clone https://github.com/Akhandp10/twiggy-genie && cd twiggy-genie
+npm install
+docker run -d --name twiggy-pg -e POSTGRES_USER=twiggy -e POSTGRES_PASSWORD=twiggy -e POSTGRES_DB=twiggy -p 54329:5432 postgres:17
+docker exec twiggy-pg createdb -U twiggy twiggy_test
+cp .env.example .env            # then set GEMINI_API_KEY
+npm run build                   # builds the web app into web/dist
+npm run dev                     # migrates, seeds on first run, serves http://localhost:3000
+```
+
+`npm run dev:web` runs Vite with hot reload on :5173 (proxying to :3000).
+
+| Command | |
+|---|---|
+| `npm test` | 220 tests against a real Postgres test database (wiped on each run) |
+| `npm run typecheck` | server and web |
+| `npm run eval -- --limit 25` | the Genie eval (server must be running; `--base <url>` for a deployed one) |
+| `npm run eval:report` | writes the eval table above from `evals/results/latest.json` |
+| `npm run db:seed` | re-seeds the dataset (idempotent) |
+
+## Deploy (Render + Neon)
+
+1. Create a free Postgres database on [Neon](https://neon.tech) and copy its connection string (with `sslmode=require`).
+2. On [Render](https://render.com): *New → Blueprint*, then pick this repo. `render.yaml` defines the service.
+3. Set `DATABASE_URL` and `GEMINI_API_KEY` in the Render dashboard. They are never committed.
+4. On first boot the service migrates and seeds the database itself.
+
+## Assumptions and limits
+
+- **Fees**: ₹30 delivery plus 5% GST on the subtotal, rounded to the rupee. "Under ₹X" means a total (incl. GST and delivery) of ₹X or less.
+- **ETA**: the longest prep time in the cart plus straight-line (haversine) distance at 20 km/h.
+- **Spicy** means spice level 3 or more (the dataset uses 0–5).
+- **Allergens**: the dataset's tags, plus inference from dish names where tags are clearly missing (Bhel Puri → gluten, Fish Fry → fish). A dish with no allergen data is never offered to someone with allergies. Free-text allergies that map to no tag (e.g. "sesame") are checked against dish names only, and the user is told so.
+- **Opening hours** are in IST; windows can cross midnight.
+- **Eval tokens** deliver to the city's centre. Without a budget there is no profile budget.
+- **Dataset gaps** (see [docs/DATA_NOTES.md](docs/DATA_NOTES.md)): no biryani in Pune; no chicken biryani in Delhi; no desserts in Mumbai, Hyderabad or Chennai; every veg Chinese dish contains soy; there is no restaurant called "Spice House 7". Genie says so instead of inventing one.
+- **Outside MCP clients**: the server guarantees that nothing unsafe, unpreviewed or unapproved over the limits is ordered. Whether a human said "yes" between preview and place is up to the client; Genie enforces it with a server-side gate (see ARCHITECTURE.md).
+- **Bonus features**: live tracking over server-sent events, voice input (Web Speech, Hinglish-friendly), preference memory from order history, time-of-day suggestions, and group orders with per-person diet and allergen checks.
+
+## Docs
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): diagram, data model, flows, guardrail layers, ask-vs-act policy, trade-offs
+- [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md): checking every guarantee yourself
+- [docs/DATA_NOTES.md](docs/DATA_NOTES.md): dataset profile and findings
+- [docs/EVAL_LOG.md](docs/EVAL_LOG.md): eval runs, failures and fixes

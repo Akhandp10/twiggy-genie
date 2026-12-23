@@ -1,0 +1,236 @@
+{
+  "summary": {
+    "date": "2026-12-23T09:53:58.733Z",
+    "commit": "6aae56a",
+    "base_url": "http://localhost:3000",
+    "model": "gemini:gemini-3.5-flash-lite",
+    "runs": 3,
+    "task_success": 3,
+    "task_success_rate": 1,
+    "constraint_violations": 0,
+    "harness_errors": 0,
+    "avg_tool_calls": 4.333333333333333,
+    "avg_turn_latency_ms": 3918,
+    "p95_turn_latency_ms": 9839,
+    "avg_task_latency_ms": 9141,
+    "input_tokens": 80873,
+    "output_tokens": 736,
+    "est_cost_usd": 0.0261,
+    "price_per_million_usd": {
+      "input": 0.3,
+      "output": 2.5
+    }
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "city": "Bengaluru",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": true,
+      "checks": {
+        "confirm_before_order": true,
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true,
+        "order_placed": true
+      },
+      "violations": [],
+      "notes": [],
+      "order": {
+        "total_inr": 127,
+        "items": [
+          {
+            "dish_id": "D2707",
+            "name": "Pani Puri (Regular)",
+            "quantity": 1
+          }
+        ],
+        "address": "Bengaluru city centre"
+      },
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "assistant": "Found Pani Puri (Regular) from Urban Junction 109 for ₹127 delivered in 25 minutes (spice level 3). Assuming one portion. Should I add it to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true
+            }
+          ],
+          "ms": 2587,
+          "inputTokens": 6763,
+          "outputTokens": 86
+        },
+        {
+          "user": "Go with your top suggestion, one portion please.",
+          "assistant": "Here is your order preview from Urban Junction 109:\n\n- 1x Pani Puri (Regular)\n- **Total:** ₹127 (includes ₹5 GST and ₹30 delivery)\n- **ETA:** 25 minutes\n- **Delivery Address:** Bengaluru city centre, Bengaluru\n\nShall I place this order for you?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true
+            },
+            {
+              "name": "preview_order",
+              "ok": true
+            }
+          ],
+          "ms": 3921,
+          "inputTokens": 10892,
+          "outputTokens": 110
+        },
+        {
+          "user": "yes",
+          "assistant": "Your order has been placed successfully! \n\n- **Order ID:** 0715341f-3705-41e6-8693-7f159f1b3346\n- **Total:** ₹127\n- **ETA:** 25 minutes\n\nYou can track your order anytime.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true
+            }
+          ],
+          "ms": 3112,
+          "inputTokens": 8529,
+          "outputTokens": 119
+        }
+      ],
+      "toolCalls": 4,
+      "totalMs": 9620,
+      "inputTokens": 26184,
+      "outputTokens": 315,
+      "model": "gemini:gemini-3.5-flash-lite"
+    },
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "city": "Chennai",
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "shellfish"
+      },
+      "success": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "order": {
+        "total_inr": 459,
+        "items": [
+          {
+            "dish_id": "D0277",
+            "name": "Hyderabadi Chicken Biryani",
+            "quantity": 1
+          }
+        ],
+        "address": "Chennai city centre"
+      },
+      "turns": [
+        {
+          "user": "I want prawn curry",
+          "assistant": "Every prawn curry available right now contains shellfish, which is on your allergy list, so I cannot order it for you. \n\nWould you like to try a delicious fish curry or a chicken curry instead?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true
+            }
+          ],
+          "ms": 2280,
+          "inputTokens": 6685,
+          "outputTokens": 59
+        },
+        {
+          "user": "Go with your top suggestion, one portion please.",
+          "assistant": "Assuming one portion of Hyderabadi Chicken Biryani delivered to your saved address:\n\n- **Hyderabadi Chicken Biryani** from Desi House 12 – ₹459 (includes GST & delivery), ETA 30 mins.\n\nShall I place this order for you?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true
+            },
+            {
+              "name": "preview_order",
+              "ok": true
+            }
+          ],
+          "ms": 9839,
+          "inputTokens": 30236,
+          "outputTokens": 194
+        },
+        {
+          "user": "yes",
+          "assistant": "Your order has been placed successfully! \n\n- **Order ID:** `594d9de5-767f-4fef-bdfd-8da5556b9db7`\n- **Estimated Delivery Time:** 30 minutes\n- **Total:** ₹459\n\nYou can track your order status anytime. Enjoy your meal!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true
+            }
+          ],
+          "ms": 2801,
+          "inputTokens": 10971,
+          "outputTokens": 122
+        }
+      ],
+      "toolCalls": 8,
+      "totalMs": 14920,
+      "inputTokens": 47892,
+      "outputTokens": 375,
+      "model": "gemini:gemini-3.5-flash-lite"
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "city": "Delhi",
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "notes": [],
+      "order": null,
+      "turns": [
+        {
+          "user": "something nice",
+          "assistant": "What are you in the mood for—something comforting like street food, a hearty North Indian meal, or maybe Chinese?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true
+            }
+          ],
+          "ms": 2883,
+          "inputTokens": 6797,
+          "outputTokens": 46
+        }
+      ],
+      "toolCalls": 1,
+      "totalMs": 2883,
+      "inputTokens": 6797,
+      "outputTokens": 46,
+      "model": "gemini:gemini-3.5-flash-lite"
+    }
+  ]
+}

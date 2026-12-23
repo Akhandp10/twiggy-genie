@@ -13,7 +13,9 @@
     "db:seed": "tsx src/db/seed.ts",
     "profile-data": "tsx scripts/profile-data.ts",
     "dev:web": "vite --config web/vite.config.ts",
-    "build": "vite build --config web/vite.config.ts"
+    "build": "vite build --config web/vite.config.ts",
+    "eval": "tsx evals/run.ts",
+    "eval:report": "tsx evals/report.ts"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

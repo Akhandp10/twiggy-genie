@@ -9,7 +9,7 @@ import {
 import type { Response } from "express";
 import { now as clockNow } from "../lib/clock.js";
 import { decidePlaceAccess, loadGate, recordToolResult } from "./gate.js";
-import { genieModel } from "./model.js";
+import { genieModel, llmSettings } from "./model.js";
 import { buildInstructions } from "./policy.js";
 
 export const MAX_STEPS = 8;
@@ -85,6 +85,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
     const tools = await gatedTools(mcp, opts.userId, access);
     const cart = (await mcp.callTool({ name: "view_cart", arguments: {} })) as McpResult;
     const history = opts.messages.slice(-MAX_HISTORY);
+    const modelLabel = opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`;
 
     const result = streamText({
       model: opts.model ?? genieModel(),
@@ -99,7 +100,14 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
     });
     await pipeUIMessageStreamToResponse({
       response: res,
-      stream: toUIMessageStream({ stream: result.stream, onError: explainLlmError }),
+      stream: toUIMessageStream({
+        stream: result.stream,
+        onError: explainLlmError,
+        // Token usage and model id travel with the reply, so evals can report cost honestly.
+        messageMetadata: ({ part }) => (part.type === "finish"
+          ? { model: modelLabel, inputTokens: part.totalUsage.inputTokens ?? 0, outputTokens: part.totalUsage.outputTokens ?? 0 }
+          : undefined),
+      }),
     });
   } finally {
     await mcp.close();

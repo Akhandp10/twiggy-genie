@@ -1,0 +1,27 @@
+# Render Blueprint: one web service serving the REST API, /mcp, Genie and the web app.
+# Postgres is on Neon (set DATABASE_URL in the Render dashboard; never commit it).
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DELIVERY_SPEED_KMPH
+        value: "20"
+      - key: ORDER_STATUS_SCHEDULE_SECONDS
+        value: 30,90,300,600

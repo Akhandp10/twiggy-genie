@@ -1,0 +1,65 @@
+{
+  "summary": {
+    "date": "2026-12-23T09:52:10.494Z",
+    "commit": "6aae56a",
+    "base_url": "http://localhost:3000",
+    "model": "unknown",
+    "runs": 1,
+    "task_success": 0,
+    "task_success_rate": 0,
+    "constraint_violations": 0,
+    "harness_errors": 0,
+    "avg_tool_calls": 0,
+    "avg_turn_latency_ms": 423,
+    "p95_turn_latency_ms": 423,
+    "avg_task_latency_ms": 423,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "est_cost_usd": 0,
+    "price_per_million_usd": {
+      "input": 0.3,
+      "output": 2.5
+    }
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "city": "Bengaluru",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": false,
+      "checks": {
+        "confirm_before_order": false,
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true,
+        "order_placed": false
+      },
+      "violations": [],
+      "notes": [
+        "no order placed"
+      ],
+      "order": null,
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "assistant": "",
+          "tools": [],
+          "ms": 423,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "error": "Genie hit an error talking to its AI model. Please try again."
+        }
+      ],
+      "toolCalls": 0,
+      "totalMs": 423,
+      "inputTokens": 0,
+      "outputTokens": 0
+    }
+  ]
+}

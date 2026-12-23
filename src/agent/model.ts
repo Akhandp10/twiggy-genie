@@ -6,9 +6,9 @@ import type { LanguageModel } from "ai";
 
 export type Provider = "gemini" | "groq" | "openrouter";
 const DEFAULT_MODEL: Record<Provider, string> = {
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.5-flash-lite",
   groq: "openai/gpt-oss-120b",
-  openrouter: "google/gemini-2.5-flash",
+  openrouter: "google/gemini-3.5-flash-lite",
 };
 const KEY_VAR: Record<Provider, string> = { gemini: "GEMINI_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
 

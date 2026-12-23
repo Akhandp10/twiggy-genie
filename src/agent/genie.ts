@@ -1,0 +1,107 @@
+// Genie's chat turn. Genie is just another MCP client of Twiggy: every tool call goes over HTTP to
+// /mcp with the user's own token, through the same guardrails as Claude Desktop or Cursor.
+// The only thing Genie adds is the confirmation gate around place_order (see gate.ts).
+import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
+import {
+  convertToModelMessages, dynamicTool, isStepCount, jsonSchema, pipeUIMessageStreamToResponse, streamText,
+  toUIMessageStream, type LanguageModel, type ToolSet, type UIMessage,
+} from "ai";
+import type { Response } from "express";
+import { now as clockNow } from "../lib/clock.js";
+import { decidePlaceAccess, loadGate, recordToolResult } from "./gate.js";
+import { genieModel } from "./model.js";
+import { buildInstructions } from "./policy.js";
+
+export const MAX_STEPS = 8;
+const MAX_HISTORY = 24;
+
+type McpResult = { isError?: boolean; content?: { type: string; text?: string }[]; structuredContent?: Record<string, any> };
+const textOf = (r: McpResult) => (r.content ?? []).map((c) => c.text ?? "").join("\n");
+
+export function latestUserText(messages: UIMessage[]): string {
+  const last = messages.at(-1);
+  if (!last || last.role !== "user") return "";
+  return last.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ").trim();
+}
+
+/** Friendly messages for model-provider failures (rate limits, timeouts, bad keys). */
+export function explainLlmError(error: unknown): string {
+  const e = error as { statusCode?: number; name?: string; message?: string; lastError?: { statusCode?: number } };
+  const status = e?.statusCode ?? e?.lastError?.statusCode;
+  if (status === 429 || /rate.?limit|quota|resource.?exhausted/i.test(e?.message ?? "")) {
+    return "Genie's AI model is busy right now (rate limit). Please wait a minute and try again. Your cart is saved.";
+  }
+  if (e?.name === "AbortError" || /timeout|timed out/i.test(e?.message ?? "")) {
+    return "Genie took too long to answer. Please try again; your cart is saved.";
+  }
+  if (status === 401 || status === 403) return "Genie's AI model is not configured correctly (API key rejected).";
+  return "Genie hit an error talking to its AI model. Please try again.";
+}
+
+export interface ChatOptions {
+  /** The user's bearer token, forwarded to /mcp so tools act as this user and nobody else. */
+  token: string;
+  userId: string;
+  messages: UIMessage[];
+  mcpUrl: string;
+  model?: LanguageModel; // tests inject a scripted model
+}
+
+/** Builds the tools for one turn: MCP tools, each wrapped so results update the gate. */
+async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>) {
+  const { tools: defs } = await mcp.listTools();
+  let placeCalls = 0;
+  const tools: ToolSet = {};
+  for (const def of defs) {
+    tools[def.name] = dynamicTool({
+      description: def.description ?? def.name,
+      inputSchema: jsonSchema(def.inputSchema as Parameters<typeof jsonSchema>[0]),
+      execute: async (input) => {
+        let args = (input ?? {}) as Record<string, unknown>;
+        if (def.name === "place_order") {
+          if (!access.allowed) return { isError: true, content: [{ type: "text", text: `Not allowed: ${access.reason} Show the preview and wait for the user to confirm.` }] };
+          if (placeCalls++ > 0) return { isError: true, content: [{ type: "text", text: "Only one place_order attempt per turn. Ask the user and wait for their reply." }] };
+          // Pinned to what the user approved: the previewed id, and the total only after a second approval.
+          args = { confirmation_id: access.confirmationId, ...(access.acknowledgeTotal !== undefined ? { acknowledge_total: access.acknowledgeTotal } : {}) };
+        }
+        const result = (await mcp.callTool({ name: def.name, arguments: args })) as McpResult;
+        await recordToolResult(userId, def.name, result);
+        return result;
+      },
+      // The model reads the compact text version; the UI gets the full structured result.
+      toModelOutput: ({ output }) => ({ type: "text", value: textOf(output as McpResult) || JSON.stringify(output) }),
+    });
+  }
+  return tools;
+}
+
+export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<void> {
+  const mcp = await createMCPClient({
+    transport: { type: "http", url: opts.mcpUrl, headers: { Authorization: `Bearer ${opts.token}` }, redirect: "error" },
+    protocolVersionDiscovery: false,
+  });
+  try {
+    const access = decidePlaceAccess(await loadGate(opts.userId), latestUserText(opts.messages));
+    const tools = await gatedTools(mcp, opts.userId, access);
+    const cart = (await mcp.callTool({ name: "view_cart", arguments: {} })) as McpResult;
+    const history = opts.messages.slice(-MAX_HISTORY);
+
+    const result = streamText({
+      model: opts.model ?? genieModel(),
+      instructions: buildInstructions({ cartSummary: textOf(cart), access, now: clockNow() }),
+      messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
+      tools,
+      // Hide place_order from the model unless the gate allows it (the wrapper refuses anyway).
+      activeTools: Object.keys(tools).filter((n) => n !== "place_order" || access.allowed),
+      stopWhen: isStepCount(MAX_STEPS),
+      timeout: { totalMs: 90_000, toolMs: 20_000 },
+      maxRetries: 1,
+    });
+    await pipeUIMessageStreamToResponse({
+      response: res,
+      stream: toUIMessageStream({ stream: result.stream, onError: explainLlmError }),
+    });
+  } finally {
+    await mcp.close();
+  }
+}

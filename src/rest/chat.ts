@@ -1,0 +1,25 @@
+// POST /api/chat: one Genie turn, streamed to the browser.
+import { Router } from "express";
+import type { UIMessage } from "ai";
+import { z } from "zod";
+import { runGenieTurn } from "../agent/genie.js";
+import { llmSettings } from "../agent/model.js";
+import { DomainError } from "../domain/errors.js";
+import { bearer, requireUser, userOf } from "./auth.js";
+
+export const chatRouter = Router();
+
+const ChatBody = z.object({
+  messages: z.array(z.object({ id: z.string(), role: z.enum(["user", "assistant", "system"]), parts: z.array(z.any()) }).passthrough()).min(1).max(200),
+}).passthrough();
+
+chatRouter.post("/chat", requireUser, async (req, res) => {
+  const { messages } = ChatBody.parse(req.body);
+  const settings = llmSettings();
+  if (!settings.apiKey && !res.locals.testModel) {
+    throw new DomainError("LLM_NOT_CONFIGURED", `Genie is not configured: set ${settings.keyVar} on the server.`, "Ask the operator to configure an LLM API key.");
+  }
+  // Always call our own /mcp on this server's socket, never a host taken from the request.
+  const mcpUrl = `http://127.0.0.1:${req.socket.localPort}/mcp`;
+  await runGenieTurn({ token: bearer(req)!, userId: userOf(res).id, messages: messages as unknown as UIMessage[], mcpUrl, model: res.locals.testModel }, res);
+});

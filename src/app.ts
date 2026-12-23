@@ -1,25 +1,38 @@
 // The Express app: REST under /api, MCP at /mcp. Kept separate from server.ts for tests.
+import type { LanguageModel } from "ai";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { ZodError } from "zod";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { pool } from "./db/client.js";
 import { DomainError } from "./domain/errors.js";
 import { api } from "./rest/routes.js";
+import { chatRouter } from "./rest/chat.js";
 import { mcpRouter } from "./mcp/http.js";
 
-export function createApp() {
+
+export function createApp(opts: { testModel?: LanguageModel } = {}) {
   const app = express();
   app.set("trust proxy", 1); // behind the host's proxy: rate limits use the real client IP
-  app.use(express.json({ limit: "100kb" }));
+  app.use(express.json({ limit: "1mb" })); // chat histories can be larger than other requests
 
   app.get("/health", async (_req, res) => {
     await pool.query("select 1");
     res.json({ ok: true });
   });
+  app.use("/api", (_req, res, next) => { if (opts.testModel) res.locals.testModel = opts.testModel; next(); }, chatRouter);
   app.use("/api", api);
   // Browser-based MCP clients (e.g. MCP Inspector in direct mode) need CORS. Auth is a bearer header,
   // not a cookie, so allowing any origin does not expose anyone's session.
   app.use("/mcp", cors({ origin: true, allowedHeaders: ["Authorization", "Content-Type", "Accept", "Mcp-Protocol-Version", "Mcp-Session-Id"], exposedHeaders: ["Mcp-Session-Id", "WWW-Authenticate"] }), mcpRouter);
+
+  // The built web app (npm run build). Unknown non-API paths get index.html so client routes work.
+  const webDist = join(process.cwd(), "web", "dist");
+  if (existsSync(webDist)) {
+    app.use(express.static(webDist, { maxAge: "1h", index: false }));
+    app.get(/^(?!\/(api|mcp|health)).*/, (_req, res) => res.sendFile(join(webDist, "index.html")));
+  }
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof DomainError) return res.status(err.httpStatus).json({ error: err.toJSON() });

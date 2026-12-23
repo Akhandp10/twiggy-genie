@@ -27,6 +27,7 @@ export const ERROR_STATUS = {
   CONFIRMATION_STALE: 409,
   RECONFIRMATION_REQUIRED: 409,
   CANCEL_NOT_ALLOWED: 409,
+  LLM_NOT_CONFIGURED: 503,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

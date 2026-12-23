@@ -158,3 +158,18 @@ export type Dish = typeof dishes.$inferSelect;
 export type Cart = typeof carts.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type Confirmation = typeof confirmations.$inferSelect;
+
+/**
+ * Genie's confirmation gate, one row per user. Written only from MCP tool results Genie observes
+ * (a preview, a RECONFIRMATION_REQUIRED refusal, a cart change), never from client-sent chat history.
+ */
+export const genieGates = pgTable("genie_gates", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  confirmationId: text("confirmation_id"),
+  totalInr: integer("total_inr"),
+  needsReconfirm: boolean("needs_reconfirm").notNull().default(false),
+  previewedAt: ts("previewed_at"),
+  reconfirmAskedAt: ts("reconfirm_asked_at"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+export type GenieGate = typeof genieGates.$inferSelect;

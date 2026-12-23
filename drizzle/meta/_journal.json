@@ -15,6 +15,13 @@
       "when": 1798018844070,
       "tag": "0001_genie_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798019931386,
+      "tag": "0002_group_orders",
+      "breakpoints": true
     }
   ]
 }

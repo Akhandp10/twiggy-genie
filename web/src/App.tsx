@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, session, type Profile } from "./api";
 import { ChatPage } from "./pages/Chat";
 import { ConnectPage } from "./pages/Connect";
+import { GroupPage } from "./pages/Group";
 import { LoginPage } from "./pages/Login";
 import { OrdersPage } from "./pages/Orders";
 import { ProfilePage } from "./pages/Profile";
@@ -17,7 +18,7 @@ function useHash() {
   return hash;
 }
 
-const NAV = [["#/chat", "Genie"], ["#/orders", "Orders"], ["#/profile", "Profile"], ["#/connect", "Connect"]] as const;
+const NAV = [["#/chat", "Genie"], ["#/orders", "Orders"], ["#/group", "Group"], ["#/profile", "Profile"], ["#/connect", "Connect"]] as const;
 
 export function App() {
   const hash = useHash();
@@ -33,7 +34,7 @@ export function App() {
   useEffect(() => { void loadProfile(); }, [loadProfile]);
 
   if (loading) return <div className="center muted">Loading…</div>;
-  if (!profile) return <LoginPage onLoggedIn={(p) => { setProfile(p); location.hash = "#/chat"; }} />;
+  if (!profile) return <LoginPage onLoggedIn={(p) => { setProfile(p); if (!location.hash.startsWith("#/group/")) location.hash = "#/chat"; }} />;
 
   const [, route, param] = hash.split("/");
   const logout = async () => {
@@ -57,6 +58,7 @@ export function App() {
         {route === "orders" ? <OrdersPage selected={param} />
           : route === "profile" ? <ProfilePage profile={profile} onSaved={setProfile} />
           : route === "connect" ? <ConnectPage />
+          : route === "group" ? <GroupPage key={param ?? ""} code={param || undefined} />
           : <ChatPage profile={profile} />}
       </main>
     </div>

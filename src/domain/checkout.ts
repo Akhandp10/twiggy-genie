@@ -5,14 +5,14 @@
 // to this user, is unexpired and unused, and still matches the exact cart, prices, total and address.
 import { now as clockNow } from "../lib/clock.js";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { config } from "../config.js";
 import { db, type Tx } from "../db/client.js";
-import { carts, confirmations, orderItems, orders, users, type Cart, type User } from "../db/schema.js";
-import { limitsOf, loadLines, lockCart, resetCart, type CartLine } from "./cart.js";
+import { carts, confirmations, groupOrders, orderItems, orders, users, type Cart, type User } from "../db/schema.js";
+import { assertLineOrderable, eatersOf, limitsOf, loadEaters, loadLines, lockCart, resetCart, type CartLine } from "./cart.js";
 import { DomainError } from "./errors.js";
 import { etaMinutes } from "./eta.js";
-import { assertOrderable, constraintsFor, tightenCartLimits, unverifiableWarning } from "./guard.js";
+import { constraintsFor, tightenCartLimits, unverifiableWarning } from "./guard.js";
 import { priceLines, reconfirmReasons } from "./pricing.js";
 import { userPoint } from "./search.js";
 import { orderView } from "./orders.js";
@@ -23,7 +23,8 @@ async function buildCheckout(tx: Tx, user: User, cart: Cart, now: Date) {
   if (!lines.length) throw new DomainError("CART_EMPTY", "The cart is empty.", "Add dishes with add_to_cart first.");
   const at = userPoint(user);
   const c = constraintsFor(user, limitsOf(cart));
-  for (const l of lines) assertOrderable(l.d, l.r, user, c, now);
+  const members = await loadEaters(tx, lines); // fresh profiles of group members
+  for (const l of lines) assertLineOrderable(l.d, l.r, user, limitsOf(cart), eatersOf(l, user, members), now);
 
   const restaurant = lines[0]!.r;
   const totals = priceLines(lines.map((l) => ({ unitPriceInr: l.d.priceInr, quantity: l.quantity })));
@@ -37,6 +38,8 @@ async function buildCheckout(tx: Tx, user: User, cart: Cart, now: Date) {
     user: user.id, profileVersion: user.profileVersion, cartVersion: cart.version,
     restaurant: restaurant.id, items: items.map((i) => [i.dish_id, i.quantity, i.unit_price_inr]),
     totals, address, constraints: c,
+    // Group orders: who each line is for, and their profile versions (a member's new allergy invalidates the preview).
+    eaters: lines.map((l) => eatersOf(l, user, members).map((u) => [u.id, u.profileVersion])),
   })).digest("hex");
 
   const warnings: string[] = [];
@@ -135,6 +138,7 @@ export async function placeOrder(authUser: User, input: PlaceInput, now = clockN
     await tx.insert(orderItems).values(s.items.map((i) => ({ orderId: order!.id, dishId: i.dish_id, name: i.name, unitPriceInr: i.unit_price_inr, quantity: i.quantity })));
     await tx.update(confirmations).set({ usedAt: now }).where(eq(confirmations.id, conf.id));
     await resetCart(tx, user.id);
+    await tx.update(groupOrders).set({ closedAt: now }).where(and(eq(groupOrders.hostUserId, user.id), isNull(groupOrders.closedAt)));
     return { kind: "placed" as const, orderId: order!.id };
   });
 

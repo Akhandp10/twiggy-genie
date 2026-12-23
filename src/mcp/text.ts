@@ -30,7 +30,7 @@ export function cart(r: R<typeof viewCart>): string {
   const c = r.active_constraints;
   const rules = `Rules: diet ${c.diet}; allergens ${c.allergens.join(", ") || "none"}; budget ${c.budget_inr === null ? "none" : rs(c.budget_inr)}.`;
   if (!r.items.length) return `Cart is empty. ${rules}`;
-  const lines = r.items.map((i) => `- ${i.quantity} x ${i.name} (${i.dish_id}) ${rs(i.line_total_inr)}`);
+  const lines = r.items.map((i) => `- ${i.quantity} x ${i.name} (${i.dish_id}) ${rs(i.line_total_inr)}${i.shared_with.length ? ` [group: for ${i.shared_with.join(", ")}]` : ""}`);
   const issues = r.issues.length ? `\nIssues: ${r.issues.map((i) => i.message).join(" ")}` : "";
   return [`Cart from ${r.restaurant!.name}:`, ...lines,
     `Subtotal ${rs(r.subtotal_inr)} + GST ${rs(r.gst_inr)} + delivery ${rs(r.delivery_fee_inr)} = ${rs(r.total_inr)}. ETA ${r.eta_minutes} min.`, rules].join("\n") + issues + warn(r.warnings);

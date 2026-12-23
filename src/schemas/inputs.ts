@@ -96,3 +96,6 @@ export const EvalTokenInput = z.object({
   city: z.string().min(1).max(40),
   budget: Inr.nullable().optional(),
 });
+
+export const GroupCreateInput = z.object({ restaurant_id: z.string().min(1).max(20).optional() }).strict();
+export const GroupItemInput = z.object({ dish_id: z.string().min(1).max(20), quantity: z.number().int().min(1).max(50).optional() }).strict();

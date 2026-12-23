@@ -6,6 +6,7 @@ import { addToCart, clearCart, updateCartItem, viewCart } from "../domain/cart.j
 import { placeOrder, previewOrder } from "../domain/checkout.js";
 import { listCities } from "../domain/cities.js";
 import { cancelOrder, listOrders, orderEvents, orderView } from "../domain/orders.js";
+import { addGroupItem, createGroup, groupView, joinGroup, removeGroupItem } from "../domain/groups.js";
 import { getMenu, searchDishes } from "../domain/search.js";
 import { createEvalUser, login, logout, publicProfile, regenerateMcpToken, signup, updateProfile } from "../domain/users.js";
 import * as S from "../schemas/inputs.js";
@@ -112,4 +113,21 @@ api.get("/orders/:id/events", requireUser, async (req, res) => {
 });
 api.post("/orders/:id/cancel", requireUser, async (req, res) => {
   res.json(await cancelOrder(userOf(res).id, req.params.id as string));
+});
+
+// ---- group orders ----
+api.post("/groups", requireUser, async (req, res) => {
+  res.status(201).json(await createGroup(userOf(res), S.GroupCreateInput.parse(req.body ?? {})));
+});
+api.post("/groups/:code/join", requireUser, async (req, res) => {
+  res.json(await joinGroup(userOf(res), req.params.code as string));
+});
+api.get("/groups/:code", requireUser, async (req, res) => {
+  res.json(await groupView(userOf(res), req.params.code as string));
+});
+api.post("/groups/:code/items", requireUser, async (req, res) => {
+  res.json(await addGroupItem(userOf(res), req.params.code as string, S.GroupItemInput.parse(req.body)));
+});
+api.delete("/groups/:code/items/:dishId", requireUser, async (req, res) => {
+  res.json(await removeGroupItem(userOf(res), req.params.code as string, req.params.dishId as string));
 });

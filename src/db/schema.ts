@@ -99,8 +99,27 @@ export const cartItems = pgTable("cart_items", {
   userId: uuid("user_id").notNull().references(() => carts.userId, { onDelete: "cascade" }),
   dishId: text("dish_id").notNull().references(() => dishes.id),
   quantity: integer("quantity").notNull(),
+  /** Who this line is for. Empty means the cart owner only. In a group order a line can be for
+   *  several people, and the dish must be safe for every one of them. */
+  eaters: uuid("eaters").array().notNull().default(sql`'{}'::uuid[]`),
   addedAt: ts("added_at").notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.userId, t.dishId] }), check("cart_items_qty_check", sql`${t.quantity} > 0`)]);
+
+/** A group order: friends add dishes to the host's cart; the host previews, approves and pays. */
+export const groupOrders = pgTable("group_orders", {
+  code: text("code").primaryKey(), // random, shared as a link
+  hostUserId: uuid("host_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id").notNull().references(() => restaurants.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  closedAt: ts("closed_at"),
+});
+
+export const groupMembers = pgTable("group_members", {
+  code: text("code").notNull().references(() => groupOrders.code, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  joinedAt: ts("joined_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.code, t.userId] })]);
 
 export const confirmations = pgTable("confirmations", {
   id: text("id").primaryKey(), // 192 random bits, base64url

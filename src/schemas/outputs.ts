@@ -60,7 +60,7 @@ export const MenuOutput = z.object({
 
 export const CartOutput = z.object({
   restaurant: RestaurantBrief.nullable(),
-  items: z.array(z.object({ ...Dish, quantity: z.number(), line_total_inr: Inr })),
+  items: z.array(z.object({ ...Dish, quantity: z.number(), line_total_inr: Inr, shared_with: z.array(z.string()).describe("Group order: other people this dish is for") })),
   item_count: z.number(),
   subtotal_inr: Inr, gst_inr: Inr, delivery_fee_inr: Inr, total_inr: Inr,
   eta_minutes: z.number().nullable(),

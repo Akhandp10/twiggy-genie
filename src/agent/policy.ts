@@ -12,7 +12,8 @@ export const EDITING = `Editing the cart:
 - The cart shown below is the truth; read it instead of relying on earlier messages. Call view_cart if you are unsure.
 - add_to_cart ADDS to the quantity. To set an exact number ("make it two"), use update_cart_item. To remove, set quantity 0.
 - For a swap ("swap the paneer for something less spicy"): search, add the replacement first, then remove the original.
-- If the user tightens limits for this order ("no peanuts today", "under ₹250"), pass them in limits on add_to_cart.`;
+- If the user tightens limits for this order ("no peanuts today", "under ₹250"), pass them in limits on add_to_cart.
+- Lines marked [group: for NAME] were added by friends in a group order. Don't change or remove them unless the user asks; mention who they're for in the preview.`;
 
 export const CONFIRMING = `Confirming:
 - When the user is happy with the cart, call preview_order and show: items, total (incl. GST and delivery), ETA and address. Then ask them to confirm. Do not call place_order in the same turn as preview_order.

@@ -77,6 +77,10 @@ export function ChatPage({ profile }: { profile: Profile }) {
 
   // Only the newest card of each kind, in the newest assistant message, gets action buttons.
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  // A finished turn with nothing to show (the model returned an empty answer): say so and offer a retry.
+  const last = messages.at(-1);
+  const silent = status === "ready" && !error && last !== undefined && (last.role === "user" ||
+    !last.parts.some((p) => (p.type === "text" && p.text.trim()) || (p as unknown as ToolPart).type === "dynamic-tool"));
 
   return (
     <div className="chat-layout">
@@ -129,6 +133,12 @@ export function ChatPage({ profile }: { profile: Profile }) {
           ))}
 
           {status === "submitted" && <div className="msg assistant"><div className="bubble typing" aria-label="Genie is thinking"><span /><span /><span /></div></div>}
+          {silent && (
+            <div className="error-box" role="status">
+              <span>Genie didn't reply this time.</span>
+              <button onClick={() => void regenerate()}>Retry</button>
+            </div>
+          )}
           {error && (
             <div className="error-box" role="alert">
               <span>{error.message || "Something went wrong."}</span>

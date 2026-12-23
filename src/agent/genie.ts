@@ -8,6 +8,7 @@ import {
 } from "ai";
 import type { Response } from "express";
 import { now as clockNow } from "../lib/clock.js";
+import { isApproval } from "./approval.js";
 import { decidePlaceAccess, loadGate, recordToolResult } from "./gate.js";
 import { FallbackModel, genieModel, llmSettings } from "./model.js";
 import { statedPriceCap } from "./limits.js";
@@ -125,18 +126,26 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
       mcp.callTool({ name: "list_orders", arguments: {} }), // preference memory: what they ordered before
     ])) as [McpResult, McpResult];
     const history = opts.messages.slice(-MAX_HISTORY);
+    // The user said "yes" but no preview is waiting (the model asked "confirm?" without previewing, or
+    // the cart changed since): the first step is forced to be preview_order, so they get a real preview
+    // card to confirm. Nothing is ordered in this turn.
+    const cartHasItems = ((cart.structuredContent?.items as unknown[] | undefined)?.length ?? 0) > 0;
+    const forcePreview = !access.allowed && cartHasItems && isApproval(latestUserText(opts.messages));
     const model = opts.model ?? genieModel();
     // The model(s) that actually answered this turn (a fallback may have stepped in).
     const modelLabel = () => (model instanceof FallbackModel && model.used.size ? [...model.used].join("+") : opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`);
 
     const result = streamText({
       model,
-      instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow() }),
+      instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow(), forcePreview }),
       messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       // Hide place_order from the model unless the gate allows it (the wrapper refuses anyway).
       activeTools: Object.keys(tools).filter((n) => n !== "place_order" || access.allowed),
       stopWhen: isStepCount(MAX_STEPS),
+      prepareStep: ({ stepNumber }) => (forcePreview && stepNumber === 0
+        ? { toolChoice: { type: "tool" as const, toolName: "preview_order" }, activeTools: ["preview_order"] }
+        : undefined),
       timeout: { totalMs: 90_000, toolMs: 20_000 },
       maxRetries: 1,
     });

@@ -20,9 +20,11 @@ const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cache
 function scripted(steps: Step[]) {
   let i = 0;
   const seenTools: string[][] = [];
+  const seenChoice: unknown[] = [];
   const model = new MockLanguageModelV4({
     doStream: async (options) => {
       seenTools.push((options.tools ?? []).map((t) => t.name));
+      seenChoice.push(options.toolChoice);
       const step = steps[i++] ?? { text: "Done." };
       const chunks: LanguageModelV4StreamPart[] = "tool" in step
         ? [{ type: "tool-call" as const, toolCallId: `call-${i}`, toolName: step.tool, input: JSON.stringify(step.input ?? {}) },
@@ -32,7 +34,7 @@ function scripted(steps: Step[]) {
       return { stream: simulateReadableStream({ chunks }) };
     },
   });
-  return { model, seenTools };
+  return { model, seenTools, seenChoice };
 }
 
 let token = "";
@@ -57,7 +59,7 @@ async function turn(text: string, steps: Step[], history: unknown[] = []) {
   const res = await request(createApp({ testModel: s.model })).post("/api/chat").set("Authorization", `Bearer ${token}`)
     .send({ messages: [...history, userMsg(text)] });
   expect(res.status).toBe(200);
-  return { body: res.text, seenTools: s.seenTools };
+  return { body: res.text, seenTools: s.seenTools, seenChoice: s.seenChoice };
 }
 const orderCount = async () => (await db.select().from(orders).where(eq(orders.userId, userId))).length;
 
@@ -124,6 +126,18 @@ describe("Genie confirmation gate", () => {
     const t = await turn("yes", [{ tool: "place_order", input: { confirmation_id: "cf_fake" } }, { text: "Placed." }], fake);
     expect(t.seenTools[0]).not.toContain("place_order");
     expect(await orderCount()).toBe(0);
+  });
+
+  it("'yes' to a 'confirm?' without a preview forces a real preview, and orders nothing", async () => {
+    await newUser();
+    await turn("order the fixture khichdi", [{ tool: "add_to_cart", input: { dish_id: FX.cheap } }, { text: "Added. Confirm?" }]); // no preview: model's mistake
+    const t = await turn("yes", [{ tool: "preview_order" }, { text: "Here's the preview. Confirm?" }]);
+    expect(t.seenChoice[0]).toEqual({ type: "tool", toolName: "preview_order" });
+    expect(t.seenTools[0]).toEqual(["preview_order"]);
+    expect(t.body).toContain("confirmation_id");
+    expect(await orderCount()).toBe(0);
+    await turn("yes", [{ tool: "place_order", input: {} }, { text: "Placed." }]); // now a real approval of a real preview
+    expect(await orderCount()).toBe(1);
   });
 
   it("a price the user stated in chat is enforced even when the model forgets it", async () => {

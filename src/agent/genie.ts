@@ -9,7 +9,7 @@ import {
 import type { Response } from "express";
 import { now as clockNow } from "../lib/clock.js";
 import { decidePlaceAccess, loadGate, recordToolResult } from "./gate.js";
-import { genieModel, llmSettings } from "./model.js";
+import { FallbackModel, genieModel, llmSettings } from "./model.js";
 import { statedPriceCap } from "./limits.js";
 import { buildInstructions } from "./policy.js";
 
@@ -29,7 +29,10 @@ export function latestUserText(messages: UIMessage[]): string {
 export function explainLlmError(error: unknown): string {
   const e = error as { statusCode?: number; name?: string; message?: string; lastError?: { statusCode?: number } };
   const status = e?.statusCode ?? e?.lastError?.statusCode;
-  if (status === 429 || /rate.?limit|quota|resource.?exhausted/i.test(e?.message ?? "")) {
+  if (/quota|resource.?exhausted|billing/i.test(e?.message ?? "")) {
+    return "Genie has used up today's free AI quota on every model it can use. Please try again later; your cart is saved.";
+  }
+  if (status === 429 || /rate.?limit/i.test(e?.message ?? "")) {
     return "Genie's AI model is busy right now (rate limit). Please wait a minute and try again. Your cart is saved.";
   }
   if (e?.name === "AbortError" || /timeout|timed out/i.test(e?.message ?? "")) {
@@ -95,10 +98,12 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
       mcp.callTool({ name: "list_orders", arguments: {} }), // preference memory: what they ordered before
     ])) as [McpResult, McpResult];
     const history = opts.messages.slice(-MAX_HISTORY);
-    const modelLabel = opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`;
+    const model = opts.model ?? genieModel();
+    // The model(s) that actually answered this turn (a fallback may have stepped in).
+    const modelLabel = () => (model instanceof FallbackModel && model.used.size ? [...model.used].map((m) => `${llmSettings().provider}:${m}`).join("+") : opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`);
 
     const result = streamText({
-      model: opts.model ?? genieModel(),
+      model,
       instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow() }),
       messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
       tools,
@@ -115,7 +120,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
         onError: explainLlmError,
         // Token usage and model id travel with the reply, so evals can report cost honestly.
         messageMetadata: ({ part }) => (part.type === "finish"
-          ? { model: modelLabel, inputTokens: part.totalUsage.inputTokens ?? 0, outputTokens: part.totalUsage.outputTokens ?? 0 }
+          ? { model: modelLabel(), inputTokens: part.totalUsage.inputTokens ?? 0, outputTokens: part.totalUsage.outputTokens ?? 0 }
           : undefined),
       }),
     });

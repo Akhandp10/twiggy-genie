@@ -131,7 +131,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
           {status === "submitted" && <div className="msg assistant"><div className="bubble typing" aria-label="Genie is thinking"><span /><span /><span /></div></div>}
           {error && (
             <div className="error-box" role="alert">
-              <span>{/rate|busy/i.test(error.message) ? "Genie is busy (rate limit). Wait a minute and retry." : error.message || "Something went wrong."}</span>
+              <span>{error.message || "Something went wrong."}</span>
               <button onClick={() => { clearError(); void regenerate(); }}>Retry</button>
             </div>
           )}

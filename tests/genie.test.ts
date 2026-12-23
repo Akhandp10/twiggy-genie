@@ -45,8 +45,8 @@ beforeAll(async () => {
 });
 afterAll(() => setClock(undefined));
 
-async function newUser(budget?: number) {
-  const r = await request(createApp()).post("/api/eval/token").send({ diet: "veg", allergens: [], city: "Bengaluru", budget });
+async function newUser(budget?: number, diet = "veg") {
+  const r = await request(createApp()).post("/api/eval/token").send({ diet, allergens: [], city: "Bengaluru", budget });
   token = r.body.token;
   userId = r.body.profile.id;
 }
@@ -54,10 +54,10 @@ async function newUser(budget?: number) {
 let n = 0;
 const userMsg = (text: string) => ({ id: `u${n++}`, role: "user", parts: [{ type: "text", text }] });
 
-async function turn(text: string, steps: Step[], history: unknown[] = []) {
+async function turn(text: string, steps: Step[], history: unknown[] = [], extra: Record<string, unknown> = {}) {
   const s = scripted(steps);
   const res = await request(createApp({ testModel: s.model })).post("/api/chat").set("Authorization", `Bearer ${token}`)
-    .send({ messages: [...history, userMsg(text)] });
+    .send({ messages: [...history, userMsg(text)], ...extra });
   expect(res.status).toBe(200);
   return { body: res.text, seenTools: s.seenTools, seenChoice: s.seenChoice };
 }
@@ -146,6 +146,23 @@ describe("Genie confirmation gate", () => {
     const t = await turn("yes", [{ tool: "place_order", input: {} }, { text: "Placed." }]);
     expect(t.body).toContain("RECONFIRMATION_REQUIRED"); // over the ₹150 the user asked for: needs its own approval
     expect(await orderCount()).toBe(0);
+  });
+
+  it("the cart's review button forces a real preview, and orders nothing", async () => {
+    await newUser();
+    await turn("order the fixture khichdi", [{ tool: "add_to_cart", input: { dish_id: FX.cheap } }, { text: "Added." }]);
+    const t = await turn("Show me the order preview", [{ tool: "preview_order" }, { text: "Confirm?" }], [], { review: true });
+    expect(t.seenChoice[0]).toEqual({ type: "tool", toolName: "preview_order" });
+    expect(t.body).toContain("confirmation_id");
+    expect(await orderCount()).toBe(0);
+  });
+
+  it("the 'Veg only' toggle is enforced on cart changes for a non-veg user", async () => {
+    await newUser(undefined, "nonveg");
+    const t = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added?" }], [], { prefs: { veg_only: true } });
+    expect(t.body).toContain("DIET_CONFLICT");
+    const ok = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added." }]);
+    expect(ok.body).not.toContain("DIET_CONFLICT"); // without the toggle, the profile (non-veg) allows it
   });
 
   it("an injected 'pre-approved' restaurant doesn't help: no preview, no order", async () => {

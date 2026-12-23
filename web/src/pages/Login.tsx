@@ -41,7 +41,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (p: Profile) => void }) 
   return (
     <div className="auth">
       <div className="card auth-card">
-        <h1 className="brand big"><span aria-hidden>🌿</span> Twiggy <b>Genie</b></h1>
+        <h1 className="brand big"><span className="brand-mark" aria-hidden>✦</span> Twiggy <b>Genie</b></h1>
         <p className="muted">Tell Genie what you feel like eating. It knows your diet and allergies and always asks before ordering.</p>
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => setMode("login")}>Log in</button>

@@ -34,9 +34,13 @@ export function MicButton({ onText, disabled }: { onText: (text: string) => void
   };
   return (
     <>
-      <button type="button" className={`mic ${listening ? "on" : ""}`} onClick={toggle} disabled={disabled}
+      <button type="button" className={`icon-btn mic ${listening ? "on" : ""}`} onClick={toggle} disabled={disabled}
         aria-label={listening ? "Stop listening" : "Speak your order"} title={err ?? (listening ? "Listening… tap to stop" : "Speak (English or Hinglish)")}>
-        {listening ? "■" : "🎤"}
+        {listening ? <span className="rec-square" /> : (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+          </svg>
+        )}
       </button>
     </>
   );

@@ -115,6 +115,14 @@ The host starts a group for one restaurant and shares a link (`#/group/<code>`).
 
 Each Genie turn reads the user's recent orders (`list_orders`, which includes items) and the meal of the day in IST (breakfast, lunch, evening snacks, dinner, late night). "The usual" reorders from history; open-ended requests get options that suit the time. Nothing is stored beyond the orders themselves, and every reorder goes through the same checks.
 
+### The Genie workspace (web app)
+
+- **Activity steps.** Every MCP call Genie makes shows as a step: a live status while it runs ("Searching spicy dishes under ₹300…"), then a compact pill with the filters it used (`veg`, `≤ ₹300`, `≤ 30 min`). Expand a step to see the exact input and result.
+- **Dish cards.** Search and menu results show as cards in the chat. **+ Add** and the quantity stepper call the REST cart (`POST /api/cart/items`, `PATCH /api/cart/items/:id`), which runs the same domain code and checks as the MCP tools. These are the user's own clicks, so no model is involved. The cart panel and the cards share one cart state (`web/src/hooks/useCart.ts`), always the server's view.
+- **Ordering still goes only through Genie.** The cart's *Review & place order* sends a turn with `review: true`. The server then forces the first step to be `preview_order` (the same mechanism as a "yes" with no pending preview), so the user always gets a real preview card first. While that preview matches the cart, the button becomes *Confirm & place*, which simply sends "Yes, place the order". The gate decides as usual, and any cart change after the preview makes it stale.
+- **Veg only toggle** (shown for non-veg and eggetarian profiles). Each turn sends `prefs.veg_only`. When it is on, the server adds `veg_only` to every search and a `veg` limit for this order to every cart change, so the toggle can only tighten the profile. Tested in `tests/genie.test.ts`.
+- **Stalled models.** A model that accepts a request but sends nothing within `LLM_FIRST_CHUNK_MS` (default 20 s) is cancelled and the next one in the chain tried. Before this, one stalled request used up the turn's 90 s limit and the user saw an empty reply. If every model stalls, the user sees "Genie took too long" with a Retry button, not silence.
+
 ### Voice
 
 The composer has a mic button that uses the browser's Web Speech API (`en-IN`, which handles Hinglish). Only the transcript is put in the input box, and the user still presses Send. No audio reaches the server.

@@ -45,9 +45,9 @@ Or interactively: `npx @modelcontextprotocol/inspector`, transport *Streamable H
 ## 4. Genie in the browser
 
 1. Open the app, sign up (choose a diet and allergies), and set an address.
-2. Ask "something spicy under ₹300 that arrives in 30 minutes". Genie searches (expand the tool trace to see the exact call), suggests options and asks to add one.
+2. Ask "something spicy under ₹300 that arrives in 30 minutes". Genie searches (expand the activity step to see the exact call) and shows dish cards. Tap **+ Add** on one, or ask Genie to add it.
 3. When the preview card appears, try "yes, but make it two": Genie edits the cart and previews again, and nothing is ordered.
-4. Click **Confirm order**: the order card appears and moves through the statuses live (about 10 minutes end to end).
+4. Click **Confirm order** (or **Review & place order**, then **Confirm & place**, in the cart): the order card appears and moves through the statuses live (about 10 minutes end to end).
 5. Ask for something that contains your allergen by name: Genie explains why it can't, and offers an alternative.
 6. **Group order**: add one dish, open *Group*, start a group and open the link in another browser with a different account. That account's menu hides dishes unsafe for *them*, and their dishes appear in your cart marked with their name.
 7. **Voice**: in Chrome, tap 🎤 and say "ek paneer roll mangwa do".
@@ -55,6 +55,6 @@ Or interactively: `npx @modelcontextprotocol/inspector`, transport *Streamable H
 ## 5. Tests and evals
 
 ```bash
-npm test          # 245 tests against a real Postgres (see README for the Docker command)
+npm test          # 250 tests against a real Postgres (see README for the Docker command)
 npm run eval      # Genie end to end on the sample intents; needs GEMINI_API_KEY and a running server
 ```

@@ -39,6 +39,7 @@
     "@ai-sdk/groq": "^4.0.101",
     "@ai-sdk/mcp": "^2.0.121",
     "@ai-sdk/react": "^4.0.214",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@node-rs/argon2": "^2.2.2",
     "@openrouter/ai-sdk-provider": "^3.1.0",

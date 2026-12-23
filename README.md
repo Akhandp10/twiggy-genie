@@ -4,7 +4,7 @@ A food-ordering backend with a remote MCP server and a guarded ordering assistan
 
 - **Commerce API**: 120 restaurants and 3,000 dishes in six Indian cities. Search, one-restaurant carts, previews with confirmation ids, orders, and a status simulator.
 - **Remote MCP server** at `/mcp` (Streamable HTTP, a bearer token per user). Claude Desktop, Cursor or any MCP client can order through it.
-- **Genie**: a web app with streaming chat, a visible tool trace, a live cart, a preview card with a Confirm button, and live order tracking. Genie orders through the *same* MCP tools as outside clients.
+- **Genie**: a web app with streaming chat, live agent activity steps, dish cards you can add from, a live cart (a drawer on phones), a preview card with a Confirm button, and live order tracking. Genie orders through the *same* MCP tools as outside clients.
 
 Every safety rule (diet, allergens, opening hours, the delivery address, no order without a fresh preview, a second approval above budget or ₹2,000) is enforced by the server, whatever the calling model does. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -157,7 +157,7 @@ npm run dev                     # migrates, seeds on first run, serves http://lo
 
 | Command | |
 |---|---|
-| `npm test` | 245 tests against a real Postgres test database (wiped on each run) |
+| `npm test` | 250 tests against a real Postgres test database (wiped on each run) |
 | `npm run typecheck` | server and web |
 | `npm run eval -- --limit 25` | the Genie eval (server must be running; `--base <url>` for a deployed one) |
 | `npm run eval:report` | writes the eval table above from `evals/results/latest.json` |

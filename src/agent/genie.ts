@@ -77,10 +77,17 @@ export interface ChatOptions {
   messages: UIMessage[];
   mcpUrl: string;
   model?: LanguageModel; // tests inject a scripted model
+  /** The chat's "Veg only" toggle: this turn's searches and cart changes are held to a veg diet. */
+  vegOnly?: boolean;
+  /** The cart's "Review & place order" button: this turn starts with a real preview. */
+  review?: boolean;
 }
 
+/** Stricter of two diets for this order ("jain" is stricter than "veg"). */
+const STRICTER: Record<string, number> = { eggetarian: 1, veg: 2, jain: 3 };
+
 /** Builds the tools for one turn: MCP tools, each wrapped so results update the gate. */
-async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>, priceCap: number | undefined) {
+async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>, priceCap: number | undefined, vegOnly = false) {
   const { tools: defs } = await mcp.listTools();
   let placeCalls = 0;
   const tools: ToolSet = {};
@@ -96,6 +103,13 @@ async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typ
           const given = typeof limits.budget_inr === "number" ? limits.budget_inr : Infinity;
           args = { ...args, limits: { ...limits, budget_inr: Math.min(given, priceCap) } };
         }
+        if (vegOnly && (def.name === "add_to_cart" || def.name === "update_cart_item")) {
+          // The toggle can only tighten: it becomes this order's diet unless the model asked for a stricter one.
+          const limits = (args.limits ?? {}) as Record<string, unknown>;
+          const diet = (STRICTER[String(limits.diet)] ?? 0) >= STRICTER.veg! ? limits.diet : "veg";
+          args = { ...args, limits: { ...limits, diet } };
+        }
+        if (vegOnly && def.name === "search_restaurants") args = { ...args, veg_only: true };
         if (def.name === "place_order") {
           if (!access.allowed) return { isError: true, content: [{ type: "text", text: `Not allowed: ${access.reason} Show the preview and wait for the user to confirm.` }] };
           if (placeCalls++ > 0) return { isError: true, content: [{ type: "text", text: "Only one place_order attempt per turn. Ask the user and wait for their reply." }] };
@@ -120,7 +134,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
   });
   try {
     const access = decidePlaceAccess(await loadGate(opts.userId), latestUserText(opts.messages));
-    const tools = await gatedTools(mcp, opts.userId, access, statedPriceCap(opts.messages));
+    const tools = await gatedTools(mcp, opts.userId, access, statedPriceCap(opts.messages), opts.vegOnly);
     const [cart, recent] = (await Promise.all([
       mcp.callTool({ name: "view_cart", arguments: {} }),
       mcp.callTool({ name: "list_orders", arguments: {} }), // preference memory: what they ordered before
@@ -130,14 +144,14 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
     // the cart changed since): the first step is forced to be preview_order, so they get a real preview
     // card to confirm. Nothing is ordered in this turn.
     const cartHasItems = ((cart.structuredContent?.items as unknown[] | undefined)?.length ?? 0) > 0;
-    const forcePreview = !access.allowed && cartHasItems && isApproval(latestUserText(opts.messages));
+    const forcePreview = !access.allowed && cartHasItems && (opts.review === true || isApproval(latestUserText(opts.messages)));
     const model = opts.model ?? genieModel();
     // The model(s) that actually answered this turn (a fallback may have stepped in).
     const modelLabel = () => (model instanceof FallbackModel && model.used.size ? [...model.used].join("+") : opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`);
 
     const result = streamText({
       model,
-      instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow(), forcePreview }),
+      instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow(), forcePreview, vegOnly: opts.vegOnly }),
       messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       // Hide place_order from the model unless the gate allows it (the wrapper refuses anyway).

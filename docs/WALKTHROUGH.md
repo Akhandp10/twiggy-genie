@@ -55,6 +55,6 @@ Or interactively: `npx @modelcontextprotocol/inspector`, transport *Streamable H
 ## 5. Tests and evals
 
 ```bash
-npm test          # 220 tests against a real Postgres (see README for the Docker command)
+npm test          # 236 tests against a real Postgres (see README for the Docker command)
 npm run eval      # Genie end to end on the sample intents; needs GEMINI_API_KEY and a running server
 ```

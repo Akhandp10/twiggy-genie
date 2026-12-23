@@ -15,7 +15,8 @@
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "eval": "tsx evals/run.ts",
-    "eval:report": "tsx evals/report.ts"
+    "eval:report": "tsx evals/report.ts",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

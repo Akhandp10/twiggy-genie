@@ -8,14 +8,14 @@ A food-ordering backend with a remote MCP server and a guarded ordering assistan
 
 Every safety rule (diet, allergens, opening hours, the delivery address, no order without a fresh preview, a second approval above budget or ₹2,000) is enforced by the server, whatever the calling model does. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Live app:** _deploying to Render; URL to be added_ · **MCP endpoint:** `<app-url>/mcp` · **Repo:** https://github.com/Akhandp10/twiggy-genie
+**Live app:** https://twiggy-genie-ueja.onrender.com · **MCP endpoint:** `https://twiggy-genie-ueja.onrender.com/mcp` · **Repo:** https://github.com/Akhandp10/twiggy-genie
 
 > Free-tier hosting: the first request after 15 idle minutes takes about 30–60 s while Render wakes the service.
 
 ## Get a test token
 
 ```bash
-curl -s -X POST <app-url>/api/eval/token \
+curl -s -X POST https://twiggy-genie-ueja.onrender.com/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
 # -> {"token":"tg_mcp_...","profile":{...}}
@@ -33,7 +33,7 @@ Each call creates a fresh user, delivering to that city's centre, which expires 
 **Cursor** (`~/.cursor/mcp.json`):
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "<app-url>/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-ueja.onrender.com/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`, through `mcp-remote`):
@@ -43,14 +43,14 @@ Each call creates a fresh user, delivering to that city's centre, which expires 
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "<app-url>/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-ueja.onrender.com/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
       "env": { "TWIGGY_AUTH": "Bearer <token>" }
     }
   }
 }
 ```
 
-**MCP Inspector**: `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*, URL `<app-url>/mcp`, header `Authorization: Bearer <token>`.
+**MCP Inspector**: `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*, URL `https://twiggy-genie-ueja.onrender.com/mcp`, header `Authorization: Bearer <token>`.
 
 Signed-in users can also create a personal token on the app's *Connect* page.
 
@@ -98,10 +98,11 @@ npm run dev                     # migrates, seeds on first run, serves http://lo
 
 | Command | |
 |---|---|
-| `npm test` | 220 tests against a real Postgres test database (wiped on each run) |
+| `npm test` | 236 tests against a real Postgres test database (wiped on each run) |
 | `npm run typecheck` | server and web |
 | `npm run eval -- --limit 25` | the Genie eval (server must be running; `--base <url>` for a deployed one) |
 | `npm run eval:report` | writes the eval table above from `evals/results/latest.json` |
+| `npm run smoke -- <url>` | 19 safety checks over MCP against any deployment (normal order, allergen/diet traps, over ₹2,000, invented id, injected restaurants) |
 | `npm run db:seed` | re-seeds the dataset (idempotent) |
 
 ## Deploy (Render + Neon)

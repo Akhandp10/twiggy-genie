@@ -1,5 +1,6 @@
 // Dish search and menus. Every result has already passed the same guard that add_to_cart uses,
 // so a model can never be shown an unsafe dish as orderable.
+import { now as clockNow } from "../lib/clock.js";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { carts, dishes, restaurants, type Diet, type Dish, type Restaurant, type User } from "../db/schema.js";
@@ -82,7 +83,7 @@ function publicConstraints(c: Constraints) {
   return { diet: c.diet, allergens: c.allergens, custom_allergens: c.customAllergens, budget_inr: c.budgetInr };
 }
 
-export async function searchDishes(user: User, input: SearchInput, now = new Date()) {
+export async function searchDishes(user: User, input: SearchInput, now = clockNow()) {
   const at = userPoint(user);
   // veg_only and diet can tighten the profile diet, never loosen it (constraintsFor keeps the stricter one)
   const limits: Limits = { diet: input.veg_only ? stricterDiet("veg", input.diet) : input.diet, allergens: input.exclude_allergens };
@@ -152,7 +153,7 @@ export async function searchDishes(user: User, input: SearchInput, now = new Dat
   };
 }
 
-export async function getMenu(user: User, restaurantId: string, opts: { include_blocked?: boolean | undefined } = {}, now = new Date()) {
+export async function getMenu(user: User, restaurantId: string, opts: { include_blocked?: boolean | undefined } = {}, now = clockNow()) {
   const [r] = await db.select().from(restaurants).where(eq(restaurants.id, restaurantId.trim().toUpperCase()));
   if (!r) throw new DomainError("RESTAURANT_NOT_FOUND", `No restaurant with id ${restaurantId}.`, "Use an id from search_restaurants, such as R001.");
   if (r.city.toLowerCase() !== (user.city ?? "").toLowerCase()) {

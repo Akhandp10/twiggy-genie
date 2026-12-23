@@ -3,6 +3,7 @@
 // Why this lives in code: a prompt can only ask a model to wait for "yes". Here the server makes an
 // unconfirmed order impossible: place_order needs an id that only preview_order creates, that belongs
 // to this user, is unexpired and unused, and still matches the exact cart, prices, total and address.
+import { now as clockNow } from "../lib/clock.js";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { config } from "../config.js";
@@ -52,7 +53,7 @@ async function lockUser(tx: Tx, userId: string): Promise<User> {
 
 export interface PreviewInput { budget_inr?: number | undefined }
 
-export async function previewOrder(authUser: User, input: PreviewInput = {}, now = new Date()) {
+export async function previewOrder(authUser: User, input: PreviewInput = {}, now = clockNow()) {
   return db.transaction(async (tx) => {
     const user = await lockUser(tx, authUser.id); // fresh profile, not the one cached at login
     let cart = await lockCart(tx, user.id);
@@ -90,7 +91,7 @@ export async function previewOrder(authUser: User, input: PreviewInput = {}, now
 
 export interface PlaceInput { confirmation_id: string; acknowledge_total?: number | undefined }
 
-export async function placeOrder(authUser: User, input: PlaceInput, now = new Date()) {
+export async function placeOrder(authUser: User, input: PlaceInput, now = clockNow()) {
   const result = await db.transaction(async (tx) => {
     // Lock order: user -> confirmation -> cart. Two simultaneous calls queue here; the second
     // then sees used_at set. orders.confirmation_id is also UNIQUE as a last line of defence.

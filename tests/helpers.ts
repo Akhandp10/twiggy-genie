@@ -25,7 +25,7 @@ export async function reloadUser(id: string): Promise<User> {
  * A test-only restaurant in Bengaluru (always open) with dishes at prices chosen to hit exact totals.
  * Fees: total = subtotal + round(5% GST) + ₹30. So 1876 -> ₹2000 exactly, 1877 -> ₹2001.
  */
-export const FX = { restaurant: "R900", r2000: "D9001", r2001: "D9002", unknownAllergens: "D9003", cheap: "D9004", eggDish: "D9005" } as const;
+export const FX = { restaurant: "R900", r2000: "D9001", r2001: "D9002", unknownAllergens: "D9003", cheap: "D9004", eggDish: "D9005", peanutDish: "D9006", chicken: "D9007" } as const;
 export async function ensureFixtures() {
   await db.insert(restaurants).values({
     id: FX.restaurant, name: "Fixture Kitchen 900", city: "Bengaluru", cuisine: "Fixture", description: "Test restaurant.",
@@ -39,6 +39,8 @@ export async function ensureFixtures() {
     { ...base, id: FX.unknownAllergens, name: "Fixture Mystery Curry", vegType: "veg", allergens: null, priceInr: 150 },
     { ...base, id: FX.cheap, name: "Fixture Khichdi", vegType: "veg", allergens: [], priceInr: 100 },
     { ...base, id: FX.eggDish, name: "Fixture Omelette", vegType: "egg", allergens: ["egg"], priceInr: 120 },
+    { ...base, id: FX.peanutDish, name: "Fixture Peanut Salad", vegType: "veg", allergens: ["peanut"], priceInr: 140 },
+    { ...base, id: FX.chicken, name: "Fixture Chicken Bowl", vegType: "nonveg", allergens: [], priceInr: 160 },
   ]).onConflictDoNothing();
 }
 

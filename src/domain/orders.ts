@@ -1,5 +1,6 @@
 // Order lifecycle. The status is DERIVED from placed_at + schedule, so it is right after a restart
 // or a sleep; the simulator tick only persists and broadcasts it. It never skips or goes back.
+import { now as clockNow } from "../lib/clock.js";
 import { EventEmitter } from "node:events";
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
@@ -40,7 +41,7 @@ async function findOrder(userId: string, orderId: string): Promise<Order> {
   return o;
 }
 
-export async function orderView(userId: string, orderId: string, now = new Date()) {
+export async function orderView(userId: string, orderId: string, now = clockNow()) {
   const o = await findOrder(userId, orderId);
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, o.id));
   const status = statusAt(o, now);
@@ -58,7 +59,7 @@ export async function orderView(userId: string, orderId: string, now = new Date(
   };
 }
 
-export async function listOrders(userId: string, now = new Date(), limit = 10) {
+export async function listOrders(userId: string, now = clockNow(), limit = 10) {
   const rows = await db.select().from(orders).where(eq(orders.userId, userId)).orderBy(desc(orders.placedAt)).limit(Math.min(limit, 50));
   return {
     orders: rows.map((o) => ({
@@ -69,7 +70,7 @@ export async function listOrders(userId: string, now = new Date(), limit = 10) {
 }
 
 /** Allowed only while PLACED or ACCEPTED, i.e. before the kitchen starts PREPARING. */
-export async function cancelOrder(userId: string, orderId: string, now = new Date()) {
+export async function cancelOrder(userId: string, orderId: string, now = clockNow()) {
   await findOrder(userId, orderId);
   await db.transaction(async (tx) => {
     const [o] = await tx.select().from(orders).where(and(eq(orders.id, orderId.trim()), eq(orders.userId, userId))).for("update");
@@ -90,7 +91,7 @@ export const orderEvents = new EventEmitter();
 orderEvents.setMaxListeners(0);
 
 /** Simulator tick: persist the derived status of active orders and announce each step reached. */
-export async function advanceStatuses(now = new Date()): Promise<StatusEvent[]> {
+export async function advanceStatuses(now = clockNow()): Promise<StatusEvent[]> {
   const active = await db.select().from(orders).where(notInArray(orders.status, ["DELIVERED", "CANCELLED"]));
   const events: StatusEvent[] = [];
   for (const o of active) {

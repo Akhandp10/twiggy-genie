@@ -5,7 +5,7 @@ import { DIETS } from "../db/schema.js";
 export const Diet = z.enum(DIETS);
 const DishId = z.string().trim().regex(/^[Dd]\d{4}$/, "dish ids look like D0001").describe("Dish id, e.g. D0001");
 const RestaurantId = z.string().trim().regex(/^[Rr]\d{3}$/, "restaurant ids look like R001").describe("Restaurant id, e.g. R001");
-const Inr = z.number().int().nonnegative();
+const Inr = z.number().int().min(0).max(1_000_000);
 
 /** Limits for this order only. They tighten the profile and stay on the cart until it is emptied or ordered. */
 export const OrderLimits = z.object({
@@ -26,7 +26,7 @@ export const SearchInput = z.object({
   max_delivered_price_inr: Inr.optional().describe("Maximum price of one dish including delivery fee and GST. Use this for 'under ₹300'."),
   min_rating: z.number().min(0).max(5).optional().describe("Minimum dish rating."),
   min_restaurant_rating: z.number().min(0).max(5).optional(),
-  max_eta_minutes: z.number().int().positive().optional().describe("Maximum delivery time in minutes (prep + travel)."),
+  max_eta_minutes: z.number().int().min(1).max(300).optional().describe("Maximum delivery time in minutes (prep + travel)."),
   min_spice: z.number().int().min(0).max(5).optional().describe("Minimum spice level 0-5. 'Spicy' means 3 or more."),
   max_spice: z.number().int().min(0).max(5).optional().describe("Maximum spice level 0-5. 'Mild' means 1 or less."),
   open_now: z.boolean().optional().describe("Default true: only restaurants open now."),

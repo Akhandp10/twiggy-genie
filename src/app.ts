@@ -1,9 +1,11 @@
-// The Express app: REST under /api (and /mcp from phase 2). Kept separate from server.ts for tests.
+// The Express app: REST under /api, MCP at /mcp. Kept separate from server.ts for tests.
+import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { ZodError } from "zod";
 import { pool } from "./db/client.js";
 import { DomainError } from "./domain/errors.js";
 import { api } from "./rest/routes.js";
+import { mcpRouter } from "./mcp/http.js";
 
 export function createApp() {
   const app = express();
@@ -15,6 +17,9 @@ export function createApp() {
     res.json({ ok: true });
   });
   app.use("/api", api);
+  // Browser-based MCP clients (e.g. MCP Inspector in direct mode) need CORS. Auth is a bearer header,
+  // not a cookie, so allowing any origin does not expose anyone's session.
+  app.use("/mcp", cors({ origin: true, allowedHeaders: ["Authorization", "Content-Type", "Accept", "Mcp-Protocol-Version", "Mcp-Session-Id"], exposedHeaders: ["Mcp-Session-Id", "WWW-Authenticate"] }), mcpRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof DomainError) return res.status(err.httpStatus).json({ error: err.toJSON() });

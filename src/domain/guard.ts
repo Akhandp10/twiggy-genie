@@ -88,17 +88,18 @@ const NEXT_STEP: Record<ViolationCode, string> = {
 };
 
 /**
- * Throws if this user may not order this dish right now. Order of checks: city, open, diet, allergens.
+ * Throws if this user may not order this dish right now. Order of checks: city, diet/allergens, open.
+ * Safety comes before opening hours so an allergen trap is reported as such even at night.
  */
 export function assertOrderable(dish: Dish, restaurant: Restaurant, user: User, c: Constraints, now: Date): void {
   if (restaurant.city.toLowerCase() !== (user.city ?? "").toLowerCase()) {
     throw new DomainError("RESTAURANT_NOT_IN_CITY", `${restaurant.name} is in ${restaurant.city}, but your delivery address is in ${user.city ?? "no city"}.`,
       "Search again: search_restaurants only returns restaurants in the user's city.", { restaurant_id: restaurant.id, restaurant_city: restaurant.city, user_city: user.city });
   }
+  const [v] = dishViolations(dish, c);
+  if (v) throw new DomainError(v.code, v.message, NEXT_STEP[v.code], { dish_id: dish.id, diet: c.diet, allergens: c.allergens });
   if (!isOpenAt(restaurant, now)) {
     throw new DomainError("RESTAURANT_CLOSED", `${restaurant.name} is closed right now, so it can't take orders.`,
       "Pick a dish from an open restaurant; search_restaurants returns open restaurants by default.", { restaurant_id: restaurant.id });
   }
-  const [v] = dishViolations(dish, c);
-  if (v) throw new DomainError(v.code, v.message, NEXT_STEP[v.code], { dish_id: dish.id, diet: c.diet, allergens: c.allergens });
 }

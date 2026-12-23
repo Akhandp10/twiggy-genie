@@ -1,4 +1,5 @@
 // The cart: one per user, dishes from one restaurant only. Every write locks the cart row.
+import { now as clockNow } from "../lib/clock.js";
 import { and, eq, sql } from "drizzle-orm";
 import { db, type Db, type Tx } from "../db/client.js";
 import { cartItems, carts, dishes, restaurants, type Cart, type Dish, type Restaurant, type User } from "../db/schema.js";
@@ -46,7 +47,7 @@ export async function resetCart(tx: Tx, userId: string): Promise<void> {
 }
 
 /** The cart as the user and any assistant should see it, including active constraints and problems. */
-export async function viewCart(user: User, now = new Date()) {
+export async function viewCart(user: User, now = clockNow()) {
   const [cart] = await db.select().from(carts).where(eq(carts.userId, user.id));
   const lines = await loadLines(db, user.id);
   const c = constraintsFor(user, limitsOf(cart));
@@ -96,7 +97,7 @@ async function findDish(tx: Tx, dishId: string) {
 export interface AddInput { dish_id: string; quantity?: number | undefined; limits?: Limits | undefined }
 
 /** Adds `quantity` (default 1) to whatever is already in the cart for this dish. */
-export async function addToCart(user: User, input: AddInput, now = new Date()) {
+export async function addToCart(user: User, input: AddInput, now = clockNow()) {
   const quantity = input.quantity ?? 1;
   await db.transaction(async (tx) => {
     const cart = await lockCart(tx, user.id);
@@ -127,7 +128,7 @@ export async function addToCart(user: User, input: AddInput, now = new Date()) {
 export interface UpdateInput { dish_id: string; quantity: number; limits?: Limits | undefined }
 
 /** Sets the quantity of a dish already in the cart; 0 removes it. */
-export async function updateCartItem(user: User, input: UpdateInput, now = new Date()) {
+export async function updateCartItem(user: User, input: UpdateInput, now = clockNow()) {
   await db.transaction(async (tx) => {
     const cart = await lockCart(tx, user.id);
     const dishId = input.dish_id.trim().toUpperCase();
@@ -155,7 +156,7 @@ export async function updateCartItem(user: User, input: UpdateInput, now = new D
   return viewCart(user, now);
 }
 
-export async function clearCart(user: User, now = new Date()) {
+export async function clearCart(user: User, now = clockNow()) {
   await db.transaction(async (tx) => {
     await lockCart(tx, user.id);
     await resetCart(tx, user.id);

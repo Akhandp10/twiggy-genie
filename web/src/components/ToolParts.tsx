@@ -1,7 +1,7 @@
 // How Genie's tool calls appear in the chat: a collapsible trace for every call, plus rich cards
 // for the preview (with Confirm), a second-approval request, and a placed order.
 import { useEffect, useState } from "react";
-import { api, rupees, type Order, type Preview } from "../api";
+import { api, rupees, session, type Order, type Preview } from "../api";
 
 export interface McpResult {
   isError?: boolean;
@@ -93,15 +93,34 @@ export function ReconfirmCard({ total, reasons, actionable, onApprove }: { total
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 
-/** Live status of one order. Uses server-sent events, with polling as a fallback. */
+/** Live status of one order: server-sent events read with fetch, with polling as a fallback. */
 export function useLiveOrder(orderId: string, initial?: Order) {
   const [order, setOrder] = useState<Order | undefined>(initial);
   useEffect(() => {
-    let live = true;
-    const refresh = () => api<Order>(`/orders/${orderId}`).then((o) => live && setOrder(o)).catch(() => {});
-    void refresh();
-    const poll = setInterval(refresh, 15_000);
-    return () => { live = false; clearInterval(poll); };
+    const ctl = new AbortController();
+    let poll: ReturnType<typeof setInterval> | undefined;
+    const refresh = () => api<Order>(`/orders/${orderId}`).then((o) => !ctl.signal.aborted && setOrder(o)).catch(() => {});
+    const fallback = () => { if (!ctl.signal.aborted && !poll) { void refresh(); poll = setInterval(refresh, 15_000); } };
+    (async () => {
+      const res = await fetch(`/api/orders/${orderId}/events`, { headers: { Authorization: `Bearer ${session.token ?? ""}` }, signal: ctl.signal });
+      if (!res.ok || !res.body) return fallback();
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = "";
+      let last = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        const events = buf.split("\n\n");
+        buf = events.pop() ?? "";
+        for (const ev of events) {
+          const data = ev.split("\n").find((l) => l.startsWith("data: "));
+          if (data) { const o = JSON.parse(data.slice(6)) as Order; last = o.status; setOrder(o); }
+        }
+      }
+      if (last !== "DELIVERED" && last !== "CANCELLED") fallback(); // stream dropped early
+    })().catch(() => fallback());
+    return () => { ctl.abort(); if (poll) clearInterval(poll); };
   }, [orderId]);
   return order;
 }

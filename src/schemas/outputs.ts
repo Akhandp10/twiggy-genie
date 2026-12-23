@@ -107,5 +107,8 @@ export const OrderOutput = z.object({
 });
 
 export const OrderListOutput = z.object({
-  orders: z.array(z.object({ order_id: z.string(), status: z.string(), restaurant_name: z.string(), total_inr: Inr, placed_at: z.string() })),
+  orders: z.array(z.object({
+    order_id: z.string(), status: z.string(), restaurant_id: z.string(), restaurant_name: z.string(), total_inr: Inr, placed_at: z.string(),
+    items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number() })),
+  })),
 });

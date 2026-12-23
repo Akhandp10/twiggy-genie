@@ -4,6 +4,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { session, type Order, type Preview, type Profile } from "../api";
 import { CartPanel } from "../components/CartPanel";
+import { MicButton } from "../components/MicButton";
 import { OrderCard, PreviewCard, ReconfirmCard, ToolTrace, type ToolPart } from "../components/ToolParts";
 
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "preview_order"]);
@@ -12,6 +13,7 @@ const SUGGESTIONS = [
   "A light lunch, nothing fried",
   "What's in my cart?",
   "Track my last order",
+  "Ek paneer roll mangwa do",
 ];
 const APPROVE_TEXT = "Yes, place the order";
 
@@ -144,6 +146,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
             onChange={(e) => setInput(e.target.value)}
             maxLength={500}
           />
+          <MicButton onText={setInput} disabled={busy} />
           {busy ? <button type="button" onClick={() => stop()}>Stop</button> : <button className="primary" disabled={!input.trim()}>Send</button>}
         </form>
       </section>

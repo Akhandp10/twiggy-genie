@@ -71,6 +71,7 @@ button.mobile-only { display: inline-block; }
 .chip { border-radius: 999px; font-size: .85rem; background: var(--accent-soft); border-color: transparent; color: var(--accent); }
 .composer { display: flex; gap: .5rem; padding: .7rem; border-top: 1px solid var(--line); background: #fff; }
 .composer input { flex: 1; }
+.mic { padding: .55rem .7rem; } .mic.on { background: var(--red-soft); color: var(--red); border-color: var(--red); animation: blink 1.2s infinite; }
 .error-box { display: flex; gap: .6rem; align-items: center; justify-content: space-between; background: var(--red-soft); color: var(--red); padding: .6rem .8rem; border-radius: 10px; }
 
 /* tool trace and cards */

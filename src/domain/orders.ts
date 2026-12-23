@@ -2,7 +2,7 @@
 // or a sleep; the simulator tick only persists and broadcasts it. It never skips or goes back.
 import { now as clockNow } from "../lib/clock.js";
 import { EventEmitter } from "node:events";
-import { and, desc, eq, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { orderItems, orders, type Order, type OrderStatus } from "../db/schema.js";
 import { DomainError } from "./errors.js";
@@ -61,10 +61,12 @@ export async function orderView(userId: string, orderId: string, now = clockNow(
 
 export async function listOrders(userId: string, now = clockNow(), limit = 10) {
   const rows = await db.select().from(orders).where(eq(orders.userId, userId)).orderBy(desc(orders.placedAt)).limit(Math.min(limit, 50));
+  const items = rows.length ? await db.select().from(orderItems).where(inArray(orderItems.orderId, rows.map((o) => o.id))) : [];
   return {
     orders: rows.map((o) => ({
-      order_id: o.id, status: statusAt(o, now), restaurant_name: o.restaurantName,
+      order_id: o.id, status: statusAt(o, now), restaurant_id: o.restaurantId, restaurant_name: o.restaurantName,
       total_inr: o.totalInr, placed_at: o.placedAt.toISOString(),
+      items: items.filter((i) => i.orderId === o.id).map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity })),
     })),
   };
 }

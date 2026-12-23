@@ -142,7 +142,7 @@ Returns the order with its order_id. Next: track_order.`,
 
   server.registerTool("list_orders", {
     title: "Recent orders",
-    description: "The user's 10 most recent orders with status and total. Use to find an order_id for track_order or cancel_order.",
+    description: "The user's 10 most recent orders: status, total, restaurant and items (with dish ids). Use to find an order_id for track_order or cancel_order, or to reorder \"the usual\" / \"same as last time\" (add the same dish ids again; the server re-checks every limit).",
     inputSchema: z.object({}),
     outputSchema: O.OrderListOutput,
     annotations: readOnly,

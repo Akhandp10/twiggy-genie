@@ -83,13 +83,16 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
   try {
     const access = decidePlaceAccess(await loadGate(opts.userId), latestUserText(opts.messages));
     const tools = await gatedTools(mcp, opts.userId, access);
-    const cart = (await mcp.callTool({ name: "view_cart", arguments: {} })) as McpResult;
+    const [cart, recent] = (await Promise.all([
+      mcp.callTool({ name: "view_cart", arguments: {} }),
+      mcp.callTool({ name: "list_orders", arguments: {} }), // preference memory: what they ordered before
+    ])) as [McpResult, McpResult];
     const history = opts.messages.slice(-MAX_HISTORY);
     const modelLabel = opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`;
 
     const result = streamText({
       model: opts.model ?? genieModel(),
-      instructions: buildInstructions({ cartSummary: textOf(cart), access, now: clockNow() }),
+      instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow() }),
       messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       // Hide place_order from the model unless the gate allows it (the wrapper refuses anyway).

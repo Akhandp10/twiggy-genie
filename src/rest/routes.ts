@@ -5,7 +5,7 @@ import { config } from "../config.js";
 import { addToCart, clearCart, updateCartItem, viewCart } from "../domain/cart.js";
 import { placeOrder, previewOrder } from "../domain/checkout.js";
 import { listCities } from "../domain/cities.js";
-import { cancelOrder, listOrders, orderView } from "../domain/orders.js";
+import { cancelOrder, listOrders, orderEvents, orderView } from "../domain/orders.js";
 import { getMenu, searchDishes } from "../domain/search.js";
 import { createEvalUser, login, logout, publicProfile, regenerateMcpToken, signup, updateProfile } from "../domain/users.js";
 import * as S from "../schemas/inputs.js";
@@ -87,6 +87,28 @@ api.get("/orders", requireUser, async (_req, res) => {
 });
 api.get("/orders/:id", requireUser, async (req, res) => {
   res.json(await orderView(userOf(res).id, req.params.id as string));
+});
+// Live status as server-sent events. The client reads it with fetch (EventSource can't send a bearer
+// header, and a token in the URL would end up in logs). Sends the current order, then one event per change.
+api.get("/orders/:id/events", requireUser, async (req, res) => {
+  const userId = userOf(res).id;
+  const id = req.params.id as string;
+  let order = await orderView(userId, id); // 404s for someone else's order before the stream opens
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
+  const send = (o: unknown) => res.write(`event: order\ndata: ${JSON.stringify(o)}\n\n`);
+  send(order);
+  const done = () => ["DELIVERED", "CANCELLED"].includes(order.status);
+  const onStatus = async (e: { orderId: string; userId: string }) => {
+    if (e.orderId !== order.order_id || e.userId !== userId) return;
+    order = await orderView(userId, id);
+    send(order);
+    if (done()) close();
+  };
+  const ping = setInterval(() => res.write(": ping\n\n"), 25_000); // keeps proxies from closing idle streams
+  const close = () => { clearInterval(ping); orderEvents.off("status", onStatus); res.end(); };
+  if (done()) return close();
+  orderEvents.on("status", onStatus);
+  req.on("close", close);
 });
 api.post("/orders/:id/cancel", requireUser, async (req, res) => {
   res.json(await cancelOrder(userOf(res).id, req.params.id as string));

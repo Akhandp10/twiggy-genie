@@ -52,5 +52,5 @@ export function order(r: R<typeof orderView>): string {
 
 export function orderList(r: R<typeof listOrders>): string {
   if (!r.orders.length) return "No orders yet.";
-  return r.orders.map((o) => `- ${o.order_id} ${o.restaurant_name}: ${o.status}, ${rs(o.total_inr)}, placed ${o.placed_at}`).join("\n");
+  return r.orders.map((o) => `- ${o.order_id} ${o.restaurant_name} (${o.restaurant_id}): ${o.status}, ${rs(o.total_inr)}, placed ${o.placed_at}; ${o.items.map((i) => `${i.quantity} × ${i.name} [${i.dish_id}]`).join(", ")}`).join("\n");
 }

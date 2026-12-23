@@ -1,0 +1,93 @@
+// REST API: a thin layer. Each handler validates input with the shared schema and calls one domain service.
+import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
+import { config } from "../config.js";
+import { addToCart, clearCart, updateCartItem, viewCart } from "../domain/cart.js";
+import { placeOrder, previewOrder } from "../domain/checkout.js";
+import { listCities } from "../domain/cities.js";
+import { cancelOrder, listOrders, orderView } from "../domain/orders.js";
+import { getMenu, searchDishes } from "../domain/search.js";
+import { createEvalUser, login, logout, publicProfile, regenerateMcpToken, signup, updateProfile } from "../domain/users.js";
+import * as S from "../schemas/inputs.js";
+import { bearer, requireUser, userOf } from "./auth.js";
+
+export const api = Router();
+
+api.get("/cities", async (_req, res) => {
+  res.json({ cities: (await listCities()).map((c) => c.name) });
+});
+
+// ---- auth ----
+api.post("/auth/signup", async (req, res) => {
+  const { user, token } = await signup(S.SignupInput.parse(req.body));
+  res.status(201).json({ token, user: publicProfile(user) });
+});
+api.post("/auth/login", async (req, res) => {
+  const { email, password } = S.LoginInput.parse(req.body);
+  const { user, token } = await login(email, password);
+  res.json({ token, user: publicProfile(user) });
+});
+api.post("/auth/logout", requireUser, async (req, res) => {
+  await logout(bearer(req)!);
+  res.status(204).end();
+});
+
+// ---- eval token: always a brand-new user ----
+api.post("/eval/token",
+  rateLimit({ windowMs: 60_000, limit: config.evalTokenRateLimitPerMin, standardHeaders: "draft-8", legacyHeaders: false }),
+  async (req, res) => {
+    const p = S.EvalTokenInput.parse(req.body);
+    const { token, expiresAt, user } = await createEvalUser(p);
+    res.status(201).json({ token, expires_at: expiresAt.toISOString(), profile: publicProfile(user) });
+  });
+
+// ---- profile ----
+api.get("/me", requireUser, (_req, res) => {
+  res.json({ user: publicProfile(userOf(res)) });
+});
+api.patch("/me", requireUser, async (req, res) => {
+  res.json({ user: publicProfile(await updateProfile(userOf(res).id, S.ProfilePatch.parse(req.body))) });
+});
+api.post("/me/mcp-token", requireUser, async (_req, res) => {
+  res.status(201).json({ token: await regenerateMcpToken(userOf(res).id) });
+});
+
+// ---- catalogue ----
+api.post("/search", requireUser, async (req, res) => {
+  res.json(await searchDishes(userOf(res), S.SearchInput.parse(req.body ?? {})));
+});
+api.get("/restaurants/:id/menu", requireUser, async (req, res) => {
+  const input = S.MenuInput.parse({ restaurant_id: req.params.id, include_blocked: req.query.include_blocked === "true" || undefined });
+  res.json(await getMenu(userOf(res), input.restaurant_id, input));
+});
+
+// ---- cart ----
+api.get("/cart", requireUser, async (_req, res) => {
+  res.json(await viewCart(userOf(res)));
+});
+api.post("/cart/items", requireUser, async (req, res) => {
+  res.json(await addToCart(userOf(res), S.AddToCartInput.parse(req.body)));
+});
+api.patch("/cart/items/:dishId", requireUser, async (req, res) => {
+  res.json(await updateCartItem(userOf(res), S.UpdateCartItemInput.parse({ ...req.body, dish_id: req.params.dishId })));
+});
+api.delete("/cart", requireUser, async (_req, res) => {
+  res.json(await clearCart(userOf(res)));
+});
+
+// ---- checkout and orders ----
+api.post("/checkout/preview", requireUser, async (req, res) => {
+  res.json(await previewOrder(userOf(res), S.PreviewInput.parse(req.body ?? {})));
+});
+api.post("/orders", requireUser, async (req, res) => {
+  res.status(201).json(await placeOrder(userOf(res), S.PlaceInput.parse(req.body)));
+});
+api.get("/orders", requireUser, async (_req, res) => {
+  res.json(await listOrders(userOf(res).id));
+});
+api.get("/orders/:id", requireUser, async (req, res) => {
+  res.json(await orderView(userOf(res).id, req.params.id as string));
+});
+api.post("/orders/:id/cancel", requireUser, async (req, res) => {
+  res.json(await cancelOrder(userOf(res).id, req.params.id as string));
+});

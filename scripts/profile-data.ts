@@ -229,7 +229,7 @@ const centre = (c: string) => {
   const rs = restaurants.filter((r) => r.city === c);
   return [rs.reduce((s, r) => s + Number(r.lat), 0) / rs.length, rs.reduce((s, r) => s + Number(r.lng), 0) / rs.length];
 };
-const [blat, blng] = centre("Bengaluru");
+const [blat, blng] = centre("Bengaluru") as [number, number];
 for (const speed of [15, 20, 25, 30]) {
   for (const minSpice of [3, 4]) {
     const ok = dishes.filter((d) => {

@@ -11,10 +11,11 @@ const DEFAULT_MODEL: Record<Provider, string> = {
   openrouter: "google/gemini-3.5-flash-lite",
 };
 // Tried in order when the main model is rate-limited or overloaded. Free-tier quotas are per model,
-// so one exhausted model doesn't take Genie down. Override with LLM_FALLBACK_MODELS (comma list, or "none").
+// so one exhausted model doesn't take Genie down. Entries may name another provider ("groq:openai/gpt-oss-120b");
+// those are used only when that provider's key is set. Override with LLM_FALLBACK_MODELS (comma list, or "none").
 const DEFAULT_FALLBACKS: Record<Provider, string[]> = {
-  gemini: ["gemini-3.1-flash-lite", "gemini-3-flash-preview"],
-  groq: [],
+  gemini: ["gemini-3.1-flash-lite", "gemini-3-flash-preview", "groq:openai/gpt-oss-120b"],
+  groq: ["openai/gpt-oss-20b", "gemini:gemini-3.1-flash-lite"],
   openrouter: [],
 };
 const KEY_VAR: Record<Provider, string> = { gemini: "GEMINI_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
@@ -25,7 +26,12 @@ export function llmSettings() {
   const modelId = process.env.LLM_MODEL || DEFAULT_MODEL[provider];
   const env = process.env.LLM_FALLBACK_MODELS?.trim();
   const fallbacks = (env === undefined || env === "" ? DEFAULT_FALLBACKS[provider] : env === "none" ? [] : env.split(","))
-    .map((m) => m.trim()).filter((m) => m && m !== modelId);
+    .map((m) => m.trim()).filter(Boolean)
+    .map((m) => {
+      const [p, ...rest] = m.split(":");
+      return p && p in DEFAULT_MODEL && rest.length ? { provider: p as Provider, modelId: rest.join(":") } : { provider, modelId: m };
+    })
+    .filter((f) => !(f.provider === provider && f.modelId === modelId) && Boolean(process.env[KEY_VAR[f.provider]]));
   const apiKey = process.env[KEY_VAR[provider]];
   return { provider, modelId, fallbacks, apiKey, keyVar: KEY_VAR[provider] };
 }
@@ -55,7 +61,8 @@ export class FallbackModel implements LanguageModelV4 {
   readonly modelId: string;
   readonly supportedUrls: LanguageModelV4["supportedUrls"];
   readonly used = new Set<string>();
-  constructor(private readonly models: LanguageModelV4[]) {
+  /** `labels[i]` names models[i] in logs and metadata, e.g. "groq:openai/gpt-oss-120b". */
+  constructor(private readonly models: LanguageModelV4[], private readonly labels: string[] = models.map((m) => m.modelId)) {
     this.provider = models[0]!.provider;
     this.modelId = models[0]!.modelId;
     this.supportedUrls = models[0]!.supportedUrls;
@@ -65,12 +72,12 @@ export class FallbackModel implements LanguageModelV4 {
     for (const [i, m] of this.models.entries()) {
       try {
         const out = await run(m);
-        this.used.add(m.modelId);
+        this.used.add(this.labels[i]!);
         return out;
       } catch (e) {
         last = e;
         if (i === this.models.length - 1 || !shouldFallBack(e)) throw e;
-        console.warn(`LLM ${m.modelId} unavailable (${(e as { statusCode?: number }).statusCode ?? "error"}); trying ${this.models[i + 1]!.modelId}`);
+        console.warn(`LLM ${this.labels[i]} unavailable (${(e as { statusCode?: number }).statusCode ?? "error"}); trying ${this.labels[i + 1]}`);
       }
     }
     throw last;
@@ -81,5 +88,9 @@ export class FallbackModel implements LanguageModelV4 {
 
 export function genieModel(): FallbackModel {
   const { provider, modelId, fallbacks, apiKey } = llmSettings();
-  return new FallbackModel([modelId, ...fallbacks].map((id) => providerModel(provider, apiKey, id)));
+  const chain = [{ provider, modelId }, ...fallbacks];
+  return new FallbackModel(
+    chain.map((c) => providerModel(c.provider, c.provider === provider ? apiKey : process.env[KEY_VAR[c.provider]], c.modelId)),
+    chain.map((c) => `${c.provider}:${c.modelId}`),
+  );
 }

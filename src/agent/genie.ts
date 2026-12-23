@@ -100,7 +100,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
     const history = opts.messages.slice(-MAX_HISTORY);
     const model = opts.model ?? genieModel();
     // The model(s) that actually answered this turn (a fallback may have stepped in).
-    const modelLabel = () => (model instanceof FallbackModel && model.used.size ? [...model.used].map((m) => `${llmSettings().provider}:${m}`).join("+") : opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`);
+    const modelLabel = () => (model instanceof FallbackModel && model.used.size ? [...model.used].join("+") : opts.model ? "test-model" : `${llmSettings().provider}:${llmSettings().modelId}`);
 
     const result = streamText({
       model,

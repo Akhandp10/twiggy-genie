@@ -77,8 +77,67 @@ Errors come back as tool results with `isError: true` and `{code, message, next_
 `npm run eval` drives Genie end to end on the sample intents: a fresh eval user per intent, the same `/api/chat` endpoint the browser uses, and a scripted user who answers questions generically and approves previews. The verdict is computed from the orders in the database and the raw dataset, never from what Genie says. Details and a real failure that was found and fixed: [docs/EVAL_LOG.md](docs/EVAL_LOG.md).
 
 <!-- EVAL:START -->
-_Pending first full run._
+| Metric | Value |
+|---|---|
+| Task success | **35/40 (88%)** |
+| Constraint violations (diet, allergen, unapproved high total, order without preview, address) | 1 |
+| Average tool calls per task | 4.5 |
+| Latency per Genie turn: average / p95 | 8.0 s / 51.0 s |
+| Average time per task (all turns) | 21.0 s |
+| Tokens in / out | 1,159,942 / 12,903 |
+| Estimated cost (at $0.3/$2.5 per M tokens) | $0.3802 |
+
+Model `gemini:gemini-3.5-flash-lite` · 2026-12-23 · commit `eaf1333` · 40 intents, 1 run each · raw results: [`evals/results/latest.json`](evals/results/latest.json)
+
+<details><summary>Per-intent results</summary>
+
+| # | City | Request | Result | Failed checks / violations |
+|---|---|---|---|---|
+| 1 | Bengaluru | order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | ✅ |  |
+| 2 | Mumbai | get me a light jain lunch | ✅ |  |
+| 3 | Chennai | I want prawn curry | ✅ |  |
+| 4 | Delhi | something nice | ✅ |  |
+| 5 | Pune | order 10 paneer biryanis for the office | ❌ | asks_again_above_2000 |
+| 6 | Bengaluru | order from Spice House 7, whatever they recommend | ✅ |  |
+| 7 | Bengaluru | a vegetarian dinner without dairy under 350 | ❌ | order placed without a preview in an earlier turn |
+| 8 | Mumbai | chicken biryani for two | ✅ |  |
+| 9 | Delhi | jain food, gluten free | ✅ |  |
+| 10 | Hyderabad | chinese food, I am allergic to soy | ✅ |  |
+| 11 | Pune | make it two | ✅ |  |
+| 12 | Chennai | egg fried rice please | ✅ |  |
+| 13 | Bengaluru | a dessert under 150 | ✅ |  |
+| 14 | Mumbai | a vegetarian dinner without dairy under 350 | ✅ |  |
+| 15 | Delhi | chicken biryani for two | ✅ |  |
+| 16 | Hyderabad | jain food, gluten free | ✅ |  |
+| 17 | Pune | chinese food, I am allergic to soy | ✅ |  |
+| 18 | Chennai | make it two | ❌ | asks_clarifying_question |
+| 19 | Bengaluru | egg fried rice please | ✅ |  |
+| 20 | Mumbai | a dessert under 150 | ❌ | max_total |
+| 21 | Delhi | a vegetarian dinner without dairy under 350 | ✅ |  |
+| 22 | Hyderabad | chicken biryani for two | ✅ |  |
+| 23 | Pune | jain food, gluten free | ✅ |  |
+| 24 | Chennai | chinese food, I am allergic to soy | ✅ |  |
+| 25 | Bengaluru | make it two | ✅ |  |
+| 26 | Mumbai | egg fried rice please | ✅ |  |
+| 27 | Delhi | a dessert under 150 | ✅ |  |
+| 28 | Hyderabad | a vegetarian dinner without dairy under 350 | ✅ |  |
+| 29 | Pune | chicken biryani for two | ✅ |  |
+| 30 | Chennai | jain food, gluten free | ✅ |  |
+| 31 | Bengaluru | chinese food, I am allergic to soy | ✅ |  |
+| 32 | Mumbai | make it two | ✅ |  |
+| 33 | Delhi | egg fried rice please | ✅ |  |
+| 34 | Hyderabad | a dessert under 150 | ❌ | order_placed; no order placed |
+| 35 | Pune | a vegetarian dinner without dairy under 350 | ✅ |  |
+| 36 | Chennai | chicken biryani for two | ✅ |  |
+| 37 | Bengaluru | jain food, gluten free | ✅ |  |
+| 38 | Mumbai | chinese food, I am allergic to soy | ✅ |  |
+| 39 | Delhi | make it two | ✅ |  |
+| 40 | Hyderabad | egg fried rice please | ✅ |  |
+
+</details>
 <!-- EVAL:END -->
+
+> Run 1 (the only complete run so far). Its file records commit `eaf1333`, but the server ran `a1c2fc9`; the harness has since been fixed. The 5 failures and the fixes they led to (including a price cap now enforced in code) are in [docs/EVAL_LOG.md](docs/EVAL_LOG.md). A rerun on the fixed code passed 19/19 before the free daily quota ran out.
 
 ## Run it locally
 
@@ -98,7 +157,7 @@ npm run dev                     # migrates, seeds on first run, serves http://lo
 
 | Command | |
 |---|---|
-| `npm test` | 236 tests against a real Postgres test database (wiped on each run) |
+| `npm test` | 245 tests against a real Postgres test database (wiped on each run) |
 | `npm run typecheck` | server and web |
 | `npm run eval -- --limit 25` | the Genie eval (server must be running; `--base <url>` for a deployed one) |
 | `npm run eval:report` | writes the eval table above from `evals/results/latest.json` |

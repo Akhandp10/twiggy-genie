@@ -29,7 +29,8 @@ export function latestUserText(messages: UIMessage[]): string {
 export function explainLlmError(error: unknown): string {
   const e = error as { statusCode?: number; name?: string; message?: string; lastError?: { statusCode?: number } };
   const status = e?.statusCode ?? e?.lastError?.statusCode;
-  if (/quota|resource.?exhausted|billing/i.test(e?.message ?? "")) {
+  // Daily quotas (Gemini free tier, Groq requests per day), as opposed to per-minute limits.
+  if (/per day|daily|\bRPD\b|free_tier_requests|exceeded your current quota/i.test(e?.message ?? "")) {
     return "Genie has used up today's free AI quota on every model it can use. Please try again later; your cart is saved.";
   }
   if (status === 429 || /rate.?limit/i.test(e?.message ?? "")) {
@@ -40,6 +41,32 @@ export function explainLlmError(error: unknown): string {
   }
   if (status === 401 || status === 403) return "Genie's AI model is not configured correctly (API key rejected).";
   return "Genie hit an error talking to its AI model. Please try again.";
+}
+
+type Json = Record<string, any>;
+
+/**
+ * Lets the model send null for optional fields (OpenAI-style models often do, and providers such as
+ * Groq reject the call outright if the schema forbids it). Nulls are dropped again before the MCP call,
+ * so the server sees exactly what it would have without them.
+ */
+export function allowNullOptionals(schema: Json): Json {
+  if (schema?.type !== "object" || !schema.properties) return schema;
+  const required = new Set<string>(schema.required ?? []);
+  const properties = Object.fromEntries(Object.entries(schema.properties as Record<string, Json>).map(([k, v]) => {
+    const inner = allowNullOptionals(v);
+    if (required.has(k)) return [k, inner];
+    if (typeof inner.type === "string") return [k, { ...inner, type: [inner.type, "null"] }];
+    return [k, { anyOf: [inner, { type: "null" }] }];
+  }));
+  return { ...schema, properties };
+}
+export function dropNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(dropNulls);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)]));
+  }
+  return value;
 }
 
 export interface ChatOptions {
@@ -59,9 +86,9 @@ async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typ
   for (const def of defs) {
     tools[def.name] = dynamicTool({
       description: def.description ?? def.name,
-      inputSchema: jsonSchema(def.inputSchema as Parameters<typeof jsonSchema>[0]),
+      inputSchema: jsonSchema(allowNullOptionals(def.inputSchema as Json) as Parameters<typeof jsonSchema>[0]),
       execute: async (input) => {
-        let args = (input ?? {}) as Record<string, unknown>;
+        let args = dropNulls(input ?? {}) as Record<string, unknown>;
         if (priceCap !== undefined && (def.name === "add_to_cart" || def.name === "update_cart_item")) {
           // The user's own "under ₹X" travels with every cart change (it can only tighten the budget).
           const limits = (args.limits ?? {}) as Record<string, unknown>;

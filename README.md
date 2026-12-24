@@ -137,7 +137,7 @@ Model `gemini:gemini-3.5-flash-lite` · 2026-12-24 · commit `59a3f64` · 40 int
 </details>
 <!-- EVAL:END -->
 
-> Run 3, on the deployed app after the seven recheck fixes. Run 1 scored 35/40. The three failures: #5 and #34, where the dataset makes the expected outcome unreachable (no paneer biryani in Pune, no desserts in Hyderabad; the expected outcomes are unchanged), and #27, a real agent failure: Genie listed good options but neither asked nor added one. Causes, fixes and before/after numbers are in [docs/EVAL_LOG.md](docs/EVAL_LOG.md).
+> Run 3, on the deployed app after the seven recheck fixes. Run 1 scored 35/40. The three failures: #5, where the dataset makes the expected outcome unreachable (no paneer biryani in Pune); #34, also unreachable (Hyderabad has no desserts), where Genie wrongly blamed tree nuts and diet, then offered Lemon Rice at ₹223, which the server stopped with RECONFIRMATION_REQUIRED before the six-turn limit ended the task (search now states plainly when a city has none of what was asked for); and #27, a real agent failure: Genie listed good options but neither asked nor added one. Causes, fixes and before/after numbers are in [docs/EVAL_LOG.md](docs/EVAL_LOG.md).
 
 ## Run it locally
 

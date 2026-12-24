@@ -42,6 +42,8 @@ export const SearchOutput = z.object({
   excluded_for_safety: z.object({
     diet: z.number(), allergen: z.number(), allergen_data_missing: z.number(), closed: z.number(),
   }).describe("How many otherwise-matching dishes were hidden, and why. Use this to explain an empty result."),
+  matching_in_city: z.number().describe("Dishes in the city matching the query, cuisine and restaurant at all, before price, rating, spice, ETA, safety and opening hours. 0 means the city has none of what was asked for."),
+  asked_for: z.string().nullable().describe("The query, cuisine and restaurant searched for, as given."),
   applied_constraints: AppliedConstraints,
   city: z.string(),
   warnings: Warnings,

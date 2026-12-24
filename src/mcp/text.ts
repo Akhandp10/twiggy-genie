@@ -13,7 +13,23 @@ export function search(r: R<typeof searchDishes>): string {
   const head = `${r.total} dish(es) in ${r.city} for a ${c.diet} user${c.allergens.length ? ` avoiding ${c.allergens.join(", ")}` : ""}.`;
   if (!r.results.length) {
     const x = r.excluded_for_safety;
-    return `${head} No matches. Hidden: ${x.diet} for diet, ${x.allergen} for allergens, ${x.allergen_data_missing} with no allergen data, ${x.closed} closed.${warn(r.warnings)}`;
+    if (r.total > 0) return `${head} No more results on this page; there are ${r.total} in all, so use a smaller offset.${warn(r.warnings)}`;
+    const what = r.asked_for ? `"${r.asked_for}"` : "this search";
+    // Say the real reason. Blaming diet or allergies when the city simply has none misleads the user.
+    if (r.matching_in_city === 0) {
+      return `${head} ${r.city} has no dishes matching ${what} at all (at any price, open or closed). Tell the user plainly that ${r.city} has none: this is not because of the user's diet, allergies or budget. Offer something else that ${r.city} does have.${warn(r.warnings)}`;
+    }
+    const hidden = x.diet + x.allergen + x.allergen_data_missing + x.closed;
+    const outside = r.matching_in_city - hidden;
+    const parts = [
+      outside > 0 ? `${outside} outside the price, rating, spice or delivery-time filters` : "",
+      x.diet ? `${x.diet} for diet` : "", x.allergen ? `${x.allergen} for allergens` : "",
+      x.allergen_data_missing ? `${x.allergen_data_missing} with no allergen data` : "", x.closed ? `${x.closed} closed` : "",
+    ].filter(Boolean);
+    const lead = hidden === 0
+      ? `${r.matching_in_city} dish(es) in ${r.city} match ${what}, but none within the price, rating, spice or delivery-time filters.`
+      : `No matches. Of ${r.matching_in_city} dish(es) in ${r.city} matching ${what}: ${parts.join(", ")}.`;
+    return `${head} ${lead} Give the user only these reasons.${warn(r.warnings)}`;
   }
   const lines = r.results.map((d) =>
     `- ${d.dish_id} ${d.name}: ${rs(d.price_inr)} (${rs(d.delivered_price_for_one_inr)} delivered), spice ${d.spice_level}, ${d.eta_minutes} min, ${d.restaurant.name} (${d.restaurant.id}, ${d.restaurant.cuisine})`);

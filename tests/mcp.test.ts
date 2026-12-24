@@ -84,6 +84,29 @@ describe("transport and auth", () => {
   });
 });
 
+describe("empty searches explain themselves honestly (eval #34)", () => {
+  it("a city with none of what was asked for says so, and doesn't blame diet, allergies or budget", async () => {
+    // Hyderabad has no dessert restaurant in the dataset; nothing is inferred from the intent text.
+    const { call } = await userFor({ diet: "veg", allergens: ["tree nuts"], city: "Hyderabad" });
+    const s = await call("search_restaurants", { query: "dessert", max_delivered_price_inr: 150 });
+    expect(s.ok).toBe(true);
+    expect(s.data.results).toEqual([]);
+    expect(s.data.matching_in_city).toBe(0);
+    expect(s.text).toMatch(/Hyderabad has no dishes matching "dessert" at all/);
+    expect(s.text).toMatch(/not because of the user's diet, allergies or budget/);
+    expect(s.text).not.toMatch(/Hidden: \d+ for diet/);
+  });
+
+  it("a city that has it, but not within the filters, says that instead", async () => {
+    const { call } = await userFor({ diet: "veg", allergens: [], city: "Delhi" });
+    const s = await call("search_restaurants", { query: "dessert", max_delivered_price_inr: 40, open_now: false });
+    expect(s.data.results).toEqual([]);
+    expect(s.data.matching_in_city).toBeGreaterThan(0);
+    expect(s.text).toMatch(/in Delhi match "dessert", but none within the price, rating, spice or delivery-time filters/);
+    expect(s.text).not.toMatch(/has no dishes matching/);
+  });
+});
+
 describe("a full order through MCP", () => {
   it("search -> add -> edit -> view -> preview -> place -> track -> cancel", async () => {
     const { call } = await userFor({ diet: "veg", allergens: ["peanuts"], city: "Bengaluru" });

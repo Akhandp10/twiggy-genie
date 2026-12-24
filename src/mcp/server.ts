@@ -60,7 +60,7 @@ export function buildMcpServer(user: User): McpServer {
     title: "Search dishes",
     description: `Find dishes the user can order right now, each with its restaurant, price, delivery ETA and spice level. Use this first for any food request, e.g. "spicy veg under ₹300 in 30 minutes" is ONE call: min_spice=3, max_delivered_price_inr=300, max_eta_minutes=30.
 The user's diet and allergens are always applied, and only open restaurants in the user's city are returned, so every result is safe to add. All filters combine with AND.
-If results are empty, excluded_for_safety says how many matches were hidden for diet, allergens or closing hours: tell the user and offer the closest alternative; never suggest loosening a diet or allergy.
+If results are empty, give the real reason: matching_in_city 0 means the city has none of what was asked for at all (say exactly that, not diet or allergies); otherwise excluded_for_safety says how many were hidden for diet, allergens or closing hours, and the rest fell outside the price, rating, spice or ETA filters. Offer the closest alternative; never suggest loosening a diet or allergy.
 Next: add_to_cart with a dish_id, or get_menu for one restaurant.`,
     inputSchema: lenient(I.SearchInput),
     outputSchema: O.SearchOutput,

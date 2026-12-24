@@ -92,6 +92,7 @@ export async function searchDishes(user: User, input: SearchInput, now = clockNo
   const restaurantNeedle = input.restaurant?.trim().toLowerCase();
 
   const excluded = { diet: 0, allergen: 0, allergen_data_missing: 0, closed: 0 };
+  let matchingInCity = 0; // matches what was asked for (query, cuisine, restaurant), before every other filter
   const rows: { d: Dish; r: Restaurant; eta: number; score: number }[] = [];
   for (const { d, r } of await cityCatalogue(user.city!)) {
     // Plain filters first. Matching uses the dish name and the cuisine field only: restaurant names
@@ -100,6 +101,7 @@ export async function searchDishes(user: User, input: SearchInput, now = clockNo
     if (input.cuisine && r.cuisine.toLowerCase() !== input.cuisine.trim().toLowerCase()) continue;
     const hay = `${d.name} ${r.cuisine}`.toLowerCase();
     if (!words.every((w) => hay.includes(w))) continue;
+    matchingInCity++;
     if (input.min_price_inr !== undefined && d.priceInr < input.min_price_inr) continue;
     if (input.max_price_inr !== undefined && d.priceInr > input.max_price_inr) continue;
     if (input.max_delivered_price_inr !== undefined && deliveredPriceForOne(d.priceInr) > input.max_delivered_price_inr) continue;
@@ -147,6 +149,8 @@ export async function searchDishes(user: User, input: SearchInput, now = clockNo
     total: rows.length,
     next_offset: offset + limit < rows.length ? offset + limit : null,
     excluded_for_safety: excluded,
+    matching_in_city: matchingInCity,
+    asked_for: [input.query?.trim(), input.cuisine?.trim(), input.restaurant?.trim()].filter(Boolean).join(", ") || null,
     applied_constraints: publicConstraints(c),
     city: user.city!,
     warnings,

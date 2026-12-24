@@ -80,6 +80,8 @@ export interface ChatOptions {
   model?: LanguageModel; // tests inject a scripted model
   /** The chat's "Veg only" toggle: this turn's searches and cart changes are held to a veg diet. */
   vegOnly?: boolean;
+  /** Allergies the chat has from messages the page trimmed (chat_allergies). */
+  carriedAllergies?: string[];
   /** The cart's "Review & place order" button: this turn starts with a real preview. */
   review?: boolean;
 }
@@ -167,7 +169,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
     // This chat's limits (what the user said, and the Veg only switch), recomputed from the current chat and
     // stored as the chat's limits before anything else, so the server enforces them on every search and cart
     // change: Genie's, and the web app's + Add and stepper. A new chat, or a withdrawn limit, removes them.
-    const chat = chatState(opts.messages, { vegOnly: opts.vegOnly });
+    const chat = chatState(opts.messages, { vegOnly: opts.vegOnly, carried: opts.carriedAllergies });
     await setChatLimits(opts.userId, chat.limits);
     // A "yes" that confirmed removing an allergy answered that question, not an order preview.
     const access = chat.removedNow.length

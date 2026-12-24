@@ -25,7 +25,8 @@ export async function reloadUser(id: string): Promise<User> {
  * A test-only restaurant in Bengaluru (always open) with dishes at prices chosen to hit exact totals.
  * Fees: total = subtotal + round(5% GST) + ₹30. So 1876 -> ₹2000 exactly, 1877 -> ₹2001.
  */
-export const FX = { restaurant: "R900", r2000: "D9001", r2001: "D9002", unknownAllergens: "D9003", cheap: "D9004", eggDish: "D9005", peanutDish: "D9006", chicken: "D9007" } as const;
+export const FX = { restaurant: "R900", r2000: "D9001", r2001: "D9002", unknownAllergens: "D9003", cheap: "D9004", eggDish: "D9005", peanutDish: "D9006", chicken: "D9007",
+  soyDish: "D9008", dairyDish: "D9009", nutDish: "D9010", sesameDish: "D9011", mustardDish: "D9012" } as const;
 export async function ensureFixtures() {
   await db.insert(restaurants).values({
     id: FX.restaurant, name: "Fixture Kitchen 900", city: "Bengaluru", cuisine: "Fixture", description: "Test restaurant.",
@@ -41,6 +42,12 @@ export async function ensureFixtures() {
     { ...base, id: FX.eggDish, name: "Fixture Omelette", vegType: "egg", allergens: ["egg"], priceInr: 120 },
     { ...base, id: FX.peanutDish, name: "Fixture Peanut Salad", vegType: "veg", allergens: ["peanut"], priceInr: 140 },
     { ...base, id: FX.chicken, name: "Fixture Chicken Bowl", vegType: "nonveg", allergens: [], priceInr: 160 },
+    // One dish per allergen, for end-to-end allergy tests. Sesame and mustard have no tag: matched by name.
+    { ...base, id: FX.soyDish, name: "Fixture Soy Chunks", vegType: "veg", allergens: ["soy"], priceInr: 110 },
+    { ...base, id: FX.dairyDish, name: "Fixture Milk Pudding", vegType: "veg", allergens: ["dairy"], priceInr: 110 },
+    { ...base, id: FX.nutDish, name: "Fixture Cashew Curry", vegType: "veg", allergens: ["tree_nut"], priceInr: 110 },
+    { ...base, id: FX.sesameDish, name: "Fixture Sesame Noodles", vegType: "veg", allergens: [], priceInr: 110 },
+    { ...base, id: FX.mustardDish, name: "Fixture Mustard Greens", vegType: "veg", allergens: [], priceInr: 110 },
   ]).onConflictDoNothing();
 }
 

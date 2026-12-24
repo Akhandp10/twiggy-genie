@@ -72,7 +72,7 @@ const stricter = (a: ChatDiet | undefined, b: ChatDiet | undefined) => (!a ? b :
 
 const SELF = String.raw`\b(?:i'?m|i am|im|we'?re|we are)\s+(?:an?\s+)?(?:strict(?:ly)?\s+|pure\s+|only\s+)?`;
 const MEAL = String.raw`(?:food|meals?|lunch|dinner|breakfast|thali|tiffin)`;
-const VEG = String.raw`(?:veg|vegetarian|veggie|shakahari)`;
+const VEG = String.raw`(?:veg|vegetarians?|veggies?|shakahari)`;
 const DIET_PATTERNS: [ChatDiet, RegExp][] = [
   ["jain", new RegExp(SELF + String.raw`jain\b`)],
   ["jain", new RegExp(String.raw`\bjain\s+(?:` + MEAL.slice(3, -1) + String.raw`|only)\b`)],
@@ -83,6 +83,11 @@ const DIET_PATTERNS: [ChatDiet, RegExp][] = [
   ["veg", new RegExp(String.raw`\b(?:vegan|veg|vegetarian|shakahari)\s+` + MEAL + String.raw`\b`)],
   ["veg", /\bno\s+(?:meat|chicken|fish|mutton|non[\s-]?veg)\b/],
   ["veg", /\bi\s+(?:don'?t|do not|never)\s+eat\s+(?:meat|non[\s-]?veg|chicken|fish)\b/],
+  // The whole clause is just the diet: "veg please", "vegetarian please", "pure veg". ("veg biryani please" isn't.)
+  ["veg", /^\s*(?:pure\s+|only\s+|strictly\s+)?(?:veg|vegetarian|veggie)(?:\s+(?:please|pls|plz|only|food|ji|bhai))*\s*$/],
+  // Hindi: "main shakahari hoon", "hum shakahari hain", "main jain hoon".
+  ["veg", /\b(?:main|mai|mein|hum|ham)\s+(?:pure\s+|sirf\s+)?(?:shakahari|vegetarian|veg)\s+(?:hoon|hu|hun|hain|hai|he)\b/],
+  ["jain", /\b(?:main|mai|mein|hum|ham)\s+jain\s+(?:hoon|hu|hun|hain|hai|he)\b/],
   ["eggetarian", new RegExp(SELF + String.raw`eggetarian\b`)],
   ["eggetarian", /\beggetarian\s+(?:food|meals?|lunch|dinner|only)\b/],
 ];
@@ -115,20 +120,32 @@ export function withdrawnDiet(text: string): ChatDiet | "all" | undefined {
 
 // ---------- allergies ----------
 
-const CLAUSE_END = String.raw`(?=\s*(?:\bplease\b|\btoday\b|\bin it\b|\bfor\b|\bunder\b|\bbelow\b|\bwithin\b|\bis\b|\bare\b|$))`;
+// Someone else's allergy ("my daughter is allergic to milk", "my wife can't eat eggs") still applies to the
+// order: fail safe. Diets are different: another person's diet doesn't decide this order (OTHER_PERSON above).
+const OTHER_FOR_ALLERGY = /\b(?:my|our|his|her|their)\s+\w+(?:\s+\w+)?\s+(?:is|are|has|have|can'?t|cannot|can not|doesn'?t|does not|don'?t|gets)\b|\b(?:he|she|they)\b/;
+// Clauses for allergies: a list keeps its commas ("peanuts, eggs and soy"). Split only at sentence ends,
+// "but", ", only ..." (after a "not allergic"), and "and my daughter ..." (another person's statement).
+const allergyClauses = (text: string) => lower(text)
+  .split(/[.;!?]|(?<!\banything\s)\bbut\b|,\s*(?=(?:and\s+)?only\b)|,?\s*\band\s+(?=(?:my|our|his|her|their)\s)|,\s*(?=(?:my|our|his|her|their)\s+\w+(?:\s+\w+)?\s+(?:is|are|has|have|can))/)
+  .map((c) => ` ${(c ?? "").trim()} `).filter((c) => c.trim());
+const ITEM_SEP = /\s*(?:,|;|\/|&|\+|\band\b|\bor\b)\s*/;
+
+const CLAUSE_END = String.raw`(?=\s*(?:[^a-z /&+,'-]|\bplease\b|\btoday\b|\bin it\b|\bfor\b|\bunder\b|\bbelow\b|\bwithin\b|\bis\b|\bare\b|$))`;
 // Strong: the user names an allergy. An unknown word here is kept as a custom allergen ("sesame").
-const STRONG_AFTER = new RegExp(String.raw`\b(?:allergic to|allerg(?:y|ies) to|intolerant to)\s+([a-z][a-z /&+'-]*?)` + CLAUSE_END, "g");
+const STRONG_AFTER = new RegExp(String.raw`\b(?:allergic to|allerg(?:y|ies) to|intolerant to)\s+([a-z][a-z /&+,'-]*?)` + CLAUSE_END, "g");
 // "gluten allergy", "lactose intolerant", "peanut se allergy". Not "... allergic": in "I'm vegetarian and
 // allergic to peanuts" the word before "allergic" is not an allergen (STRONG_AFTER reads "to peanuts").
 const STRONG_BEFORE = /\b([a-z]+(?: [a-z]+)?)(?:\s+se)?[\s-]+(?:allerg(?:y|ies)|intoleran(?:t|ce))\b/g;
 // Weak: "no X", "without X", "avoid X" ... Only words that map to an allergen tag count ("no rush" is ignored).
-const WEAK_AFTER = new RegExp(String.raw`\b(?:avoid|without|no|free of|can'?t have|cannot have|can not have|can'?t eat|cannot eat|can not eat|don'?t eat|do not eat|anything but|anything except|except)\s+([a-z][a-z /&+'-]*?)` + CLAUSE_END, "g");
+const WEAK_AFTER = new RegExp(String.raw`\b(?:avoid|without|no|free of|can'?t have|cannot have|can not have|can'?t eat|cannot eat|can not eat|don'?t eat|do not eat|anything but|anything except|except)\s+([a-z][a-z /&+,'-]*?)` + CLAUSE_END, "g");
 const WEAK_BEFORE = /\b([a-z]+(?: [a-z]+)?)[\s-]+free\b/g;
+// "allergies: peanut, soy", "allergy - milk"
+const STRONG_LIST = new RegExp(String.raw`\ballerg(?:y|ies)\s*(?::|-|=)\s*([a-z][a-z /&+,'-]*?)` + CLAUSE_END, "g");
 const NEGATED = /\b(?:not|n't|no longer|never been)\s+(?:been\s+)?allergic\b|\bno\s+allerg(?:y|ies)\s+to\b/;
-const ONLY_TO = /^\s*(?:and\s+)?only\s+(?:to\s+)?([a-z][a-z /&+'-]*?)\s*$/;
+const ONLY_TO = /^\s*(?:and\s+)?only\s+(?:to\s+)?([a-z][a-z /&+,'-]*?)\s*$/;
 const REMOVE = [
-  /\b(?:remove|drop|delete|forget|clear|cancel)\s+(?:my |the )?([a-z][a-z /&+'-]*?)\s+allerg(?:y|ies)\b/,
-  /\b(?:remove|drop|delete|forget|clear|cancel)\s+(?:my |the )?allerg(?:y|ies)\s+(?:to|for)\s+([a-z][a-z /&+'-]*?)\s*$/,
+  /\b(?:remove|drop|delete|forget|clear|cancel)\s+(?:my |the )?([a-z][a-z /&+,'-]*?)\s+allerg(?:y|ies)\b/,
+  /\b(?:remove|drop|delete|forget|clear|cancel)\s+(?:my |the )?allerg(?:y|ies)\s+(?:to|for)\s+([a-z][a-z /&+,'-]*?)\s*$/,
 ];
 const NOT_AN_ALLERGEN = new Set(["a", "an", "the", "it", "this", "that", "any", "anything", "something", "food", "foods", "stuff", "things", "everything",
   "allergies", "allergy", "none", "my", "me", "very", "really", "severely", "also", "and", "veg", "vegetarian", "vegan", "jain", "eggetarian", "non veg", "nonveg"]);
@@ -142,30 +159,52 @@ function allergensIn(phrase: string, strong: boolean): string[] {
   if (one.tags.length) return one.tags;
   return strong ? full.custom.filter(okCustom) : [];
 }
-const okCustom = (c: string) => !NOT_AN_ALLERGEN.has(c) && c.split(" ").length <= 2 && c.length >= 3;
+// Words that show a phrase is an instruction or filler, not an allergen ("keep it", "find me", "some more").
+const NOT_ALLERGEN_WORDS = new Set(["keep", "it", "to", "get", "give", "show", "find", "want", "can", "you", "add", "order", "make", "me", "some", "just",
+  "also", "only", "please", "now", "today", "dish", "dishes", "more", "something", "anything", "the", "a", "an", "is", "are", "be", "my", "your", "of"]);
+const okCustom = (c: string) => !NOT_AN_ALLERGEN.has(c) && c.split(" ").length <= 2 && c.length >= 3
+  && !c.split(" ").some((w) => NOT_ALLERGEN_WORDS.has(w));
 
-function readAllergies(text: string): { add: string[]; remove: string[] } {
+/**
+ * Every item of a list ("peanuts, eggs and soy"), stopping at the first item that isn't an allergen, so
+ * "allergic to peanuts, can you find something spicy" gives peanut, and "no thanks, just paneer" nothing.
+ */
+function listAllergens(phrase: string, strong: boolean): string[] {
+  const out: string[] = [];
+  for (const item of phrase.split(ITEM_SEP).map((x) => x.trim()).filter(Boolean)) {
+    const found = allergensIn(item, strong);
+    if (!found.length) break;
+    out.push(...found);
+  }
+  return out;
+}
+
+function readAllergies(text: string): { add: string[]; remove: string[]; others: string[] } {
   const add = new Set<string>();
   const remove = new Set<string>();
+  const others = new Set<string>();
   let negatedBefore = false;
-  for (const c of clauses(text)) {
+  for (const c of allergyClauses(text)) {
     const only = negatedBefore ? ONLY_TO.exec(c) : null;
-    if (only) { allergensIn(only[1]!, true).forEach((a) => add.add(a)); continue; }
+    if (only) { listAllergens(only[1]!, true).forEach((a) => add.add(a)); continue; }
     if (NEGATED.test(c)) {
       negatedBefore = true;
-      for (const m of c.matchAll(STRONG_AFTER)) allergensIn(m[1]!, true).forEach((a) => remove.add(a));
+      for (const m of c.matchAll(STRONG_AFTER)) listAllergens(m[1]!, true).forEach((a) => remove.add(a));
       continue;
     }
     const removal = REMOVE.map((re) => re.exec(c)).find(Boolean);
-    if (removal) { allergensIn(removal[1]!, true).forEach((a) => remove.add(a)); continue; }
-    if (OTHER_PERSON.test(c)) continue;
-    for (const m of c.matchAll(STRONG_AFTER)) allergensIn(m[1]!, true).forEach((a) => add.add(a));
-    for (const m of c.matchAll(STRONG_BEFORE)) allergensIn(m[1]!, true).forEach((a) => add.add(a));
-    for (const m of c.matchAll(WEAK_AFTER)) allergensIn(m[1]!, false).forEach((a) => add.add(a));
-    for (const m of c.matchAll(WEAK_BEFORE)) allergensIn(m[1]!, false).forEach((a) => add.add(a));
-    if (/\bvegan\b/.test(c)) { add.add("dairy"); add.add("egg"); }
+    if (removal) { listAllergens(removal[1]!, true).forEach((a) => remove.add(a)); continue; }
+    const found = new Set<string>();
+    for (const m of c.matchAll(STRONG_AFTER)) listAllergens(m[1]!, true).forEach((a) => found.add(a));
+    for (const m of c.matchAll(STRONG_LIST)) listAllergens(m[1]!, true).forEach((a) => found.add(a));
+    for (const m of c.matchAll(STRONG_BEFORE)) allergensIn(m[1]!, true).forEach((a) => found.add(a));
+    for (const m of c.matchAll(WEAK_AFTER)) listAllergens(m[1]!, false).forEach((a) => found.add(a));
+    for (const m of c.matchAll(WEAK_BEFORE)) allergensIn(m[1]!, false).forEach((a) => found.add(a));
+    if (/\bvegan\b/.test(c) && !OTHER_FOR_ALLERGY.test(c)) { found.add("dairy"); found.add("egg"); }
+    found.forEach((a) => add.add(a));
+    if (OTHER_FOR_ALLERGY.test(c)) found.forEach((a) => others.add(a)); // applies to the order, said for someone else
   }
-  return { add: [...add].sort(), remove: [...remove].sort() };
+  return { add: [...add].sort(), remove: [...remove].sort(), others: [...others].sort() };
 }
 
 /** Allergens the user says to avoid in this message. */
@@ -192,13 +231,22 @@ export interface ChatState {
   pendingRemoval: string[];
   /** Allergies removed by the latest user message (that "yes" answered this, not an order preview). */
   removedNow: string[];
+  /** Allergies stated for someone else ("my daughter is allergic to milk"); they apply to this order too. */
+  othersAllergens: string[];
+}
+
+export interface ChatOptions {
+  vegOnly?: boolean;
+  /** Allergies this chat already has from messages the page no longer keeps (see chat-memory.ts). */
+  carried?: string[];
 }
 
 /** This chat's limits, read message by message (see the top of this file). Genie's own words never count. */
-export function chatState(messages: UIMessage[], opts: { vegOnly?: boolean } = {}): ChatState {
+export function chatState(messages: UIMessage[], opts: ChatOptions = {}): ChatState {
   let diet: ChatDiet | undefined;
   let budget: number | undefined;
-  const allergens = new Set<string>();
+  const allergens = new Set<string>(opts.carried ?? []);
+  const others = new Set<string>();
   let pending: string[] = [];
   let removedNow: string[] = [];
   for (const m of messages) {
@@ -222,6 +270,7 @@ export function chatState(messages: UIMessage[], opts: { vegOnly?: boolean } = {
     else if (withdrawsPriceCap(text)) budget = undefined;
     const a = readAllergies(text);
     a.add.forEach((x) => allergens.add(x));
+    a.others.forEach((x) => others.add(x));
     pending = a.remove.filter((x) => allergens.has(x) && !a.add.includes(x));
   }
   if (opts.vegOnly) diet = stricter(diet, "veg");
@@ -233,11 +282,12 @@ export function chatState(messages: UIMessage[], opts: { vegOnly?: boolean } = {
     },
     pendingRemoval: pending,
     removedNow,
+    othersAllergens: [...others].filter((x) => allergens.has(x)).sort(),
   };
 }
 
 /** This chat's limits (see chatState). */
-export function chatLimits(messages: UIMessage[], opts: { vegOnly?: boolean } = {}): ChatLimits {
+export function chatLimits(messages: UIMessage[], opts: ChatOptions = {}): ChatLimits {
   return chatState(messages, opts).limits;
 }
 

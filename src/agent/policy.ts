@@ -79,6 +79,9 @@ function chatLimitLines(chat: ChatState | undefined): string[] {
   if (chat.pendingRemoval.length) {
     out.push(`The user asked to remove the allergy to ${chat.pendingRemoval.join(", ")} for this chat. It still applies. Ask them to confirm: "Should I remove your ${chat.pendingRemoval.join(", ")} allergy for this chat?" It is removed only if they say yes.`);
   }
+  if (chat.othersAllergens.length) {
+    out.push(`The user stated an allergy for someone else (${chat.othersAllergens.join(", ")}); it applies to this whole order, and the server enforces it. Tell the user you are applying it to this order (once, briefly).`);
+  }
   if (chat.removedNow.length) out.push(`The user confirmed: the allergy to ${chat.removedNow.join(", ")} is removed for this chat (the profile's allergies still apply). Say so in one line.`);
   return out;
 }

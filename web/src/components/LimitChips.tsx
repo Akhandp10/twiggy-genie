@@ -32,8 +32,10 @@ export function LimitChips({ said, switchOn, busy, onSend, onSwitchOff }: {
   }
   for (const a of l.allergens ?? []) {
     const pending = said.pendingRemoval.includes(a);
+    const forOthers = said.othersAllergens.includes(a);
     chips.push({ key: `a-${a}`, label: `No ${nice(a)}`, pending,
-      title: pending ? "Waiting for your yes in the chat before it is removed" : "You said this in the chat. Removing it needs your confirmation.",
+      title: pending ? "Waiting for your yes in the chat before it is removed"
+        : `${forOthers ? "Said for someone else; it applies to this whole order." : "You said this in the chat."} Removing it needs your confirmation.`,
       remove: () => onSend(`Remove my ${nice(a)} allergy`) });
   }
   if (!chips.length) return null;

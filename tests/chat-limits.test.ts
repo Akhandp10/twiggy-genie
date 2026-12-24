@@ -129,3 +129,44 @@ describe("f. withdrawing limits in chat", () => {
     expect(chatLimits(msgs).allergens).toEqual(["peanut"]);
   });
 });
+
+describe("recheck of ba9eada: allergy lists, other people, long chats, more veg phrasing", () => {
+  it.each([
+    ["I'm allergic to peanuts, eggs and soy", ["egg", "peanut", "soy"]],
+    ["no nuts, dairy or eggs", ["dairy", "egg", "peanut", "tree_nut"]],
+    ["allergies: peanut, soy", ["peanut", "soy"]],
+    ["allergic to sesame, mustard and milk", ["dairy", "mustard", "sesame"]],
+    ["I'm not allergic to dairy, only to soy", ["soy"]],
+    ["I'm allergic to peanuts, can you find something spicy", ["peanut"]],
+    ["no thanks, just paneer", []],
+    ["no problem, add the paneer and dal", []],
+  ])("1. every item in a list: %j -> %j", (text, tags) => expect(statedAllergens(text)).toEqual(tags));
+
+  it.each([
+    ["I am allergic to nuts and my daughter is allergic to milk", ["dairy", "peanut", "tree_nut"]],
+    ["my son is allergic to peanuts", ["peanut"]],
+    ["my wife can't eat eggs", ["egg"]],
+  ])("2. allergies stated for anyone apply (fail safe): %j -> %j", (text, tags) => expect(statedAllergens(text)).toEqual(tags));
+
+  it("2. allergies for someone else are flagged, so Genie says it applies them to this order", () => {
+    const s = chatState([user("I am allergic to nuts and my daughter is allergic to milk")]);
+    expect(s.limits.allergens).toEqual(["dairy", "peanut", "tree_nut"]);
+    expect(s.othersAllergens).toEqual(["dairy"]);
+    expect(chatState([user("I'm allergic to peanuts")]).othersAllergens).toEqual([]);
+  });
+
+  it.each(["my friend is vegetarian but I want chicken", "my daughter is jain", "my wife is vegetarian, I eat everything"])(
+    "2. other people's diets still set nothing: %j", (text) => expect(statedDiet(text)).toBeUndefined());
+
+  it("3. allergies carried from trimmed messages still apply, and confirmed removals carry too", () => {
+    expect(chatLimits([user("show me something spicy")], { carried: ["peanut"] })).toEqual({ allergens: ["peanut"] });
+    const removed = chatState([user("remove my peanut allergy"), genie("Should I remove it?"), user("yes")], { carried: ["peanut", "soy"] });
+    expect(removed.limits.allergens).toEqual(["soy"]);
+    expect(removed.removedNow).toEqual(["peanut"]);
+  });
+
+  it.each([["veg please", "veg"], ["vegetarian please", "veg"], ["we are vegetarians", "veg"], ["main shakahari hoon", "veg"], ["hum shakahari hain", "veg"]])(
+    "4. %j -> %s", (text, diet) => expect(statedDiet(text)).toBe(diet));
+
+  it.each(["veg biryani please", "veg momos please", "vegetarian pizza please"])("4. still no diet from %j", (text) => expect(statedDiet(text)).toBeUndefined());
+});

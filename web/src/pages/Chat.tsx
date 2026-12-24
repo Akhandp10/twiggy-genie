@@ -11,6 +11,7 @@ import { MicButton } from "../components/MicButton";
 import { ActivityStep, OrderCard, PreviewCard, ReconfirmCard, toolError, type ToolPart } from "../components/ToolParts";
 import { useCart } from "../hooks/useCart";
 import { chatLimits, chatState } from "../../../src/agent/limits";
+import { carriedAllergies, requestPayload } from "../../../src/agent/chat-memory";
 import { LimitChips } from "../components/LimitChips";
 
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "preview_order"]);
@@ -26,6 +27,11 @@ const REVIEW_TEXT = "Show me the order preview";
 
 const storageKey = (userId: string) => `genie_chat_${userId}`;
 const vegKey = (userId: string) => `genie_veg_only_${userId}`;
+// The chat's allergies (after confirmed removals), kept apart from the trimmed message history.
+const allergyKey = (userId: string) => `genie_chat_allergies_${userId}`;
+function loadAllergies(userId: string): string[] {
+  try { const a = JSON.parse(localStorage.getItem(allergyKey(userId)) ?? "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch { return []; }
+}
 function loadMessages(userId: string): UIMessage[] {
   try { return JSON.parse(localStorage.getItem(storageKey(userId)) ?? "[]"); } catch { return []; }
 }
@@ -88,6 +94,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
   const strictDiet = profile.diet === "veg" || profile.diet === "jain";
   const [vegOnly, setVegOnly] = useState(() => localStorage.getItem(vegKey(profile.id)) === "1");
   const vegRef = useRef(vegOnly);
+  const carriedRef = useRef<string[]>(loadAllergies(profile.id));
   const bottom = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   // The same limits Genie enforces (stated in this chat, plus the switch) also bind the dish cards and steppers.
@@ -101,6 +108,9 @@ export function ChatPage({ profile }: { profile: Profile }) {
     headers: () => ({ Authorization: `Bearer ${session.token ?? ""}` }),
     // The toggle travels with each turn; the server enforces it on searches and cart changes.
     body: () => ({ prefs: { veg_only: vegRef.current } }),
+    // Long chats: send only the latest messages (the server takes at most 200), plus every allergy of the chat.
+    prepareSendMessagesRequest: ({ id, messages, body, trigger, messageId }) =>
+      ({ body: { ...body, id, trigger, messageId, ...requestPayload(messages, carriedRef.current) } }),
   }), []);
   const { messages, sendMessage, status, error, regenerate, setMessages, stop, clearError } = useChat({
     id: `genie-${profile.id}`,
@@ -109,8 +119,13 @@ export function ChatPage({ profile }: { profile: Profile }) {
     onFinish: () => setCartKey((k) => k + 1),
   });
   const busy = status === "submitted" || status === "streaming";
-  limitsRef.current = () => chatLimits(messages, { vegOnly: !strictDiet && vegOnly });
-  const said = chatState(messages); // the user's own words, for the chips (the switch is shown on its own)
+  limitsRef.current = () => chatLimits(messages, { vegOnly: !strictDiet && vegOnly, carried: carriedRef.current });
+  const said = chatState(messages, { carried: carriedRef.current }); // the user's own words, for the chips (the switch is shown on its own)
+  // Keep the chat's allergies (including confirmed removals) apart from the trimmed history below.
+  useEffect(() => {
+    carriedRef.current = carriedAllergies(messages, carriedRef.current);
+    localStorage.setItem(allergyKey(profile.id), JSON.stringify(carriedRef.current));
+  }, [messages, profile.id]);
   // On load, and whenever the switch or New chat changes them, this chat's limits go to the server at once,
   // not only at the next click or turn. Sending the same limits again changes nothing (a preview stays valid).
   useEffect(() => {
@@ -189,7 +204,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
             </a>
           </div>
           {messages.length > 0 && (
-            <button className="ghost" onClick={() => { stop(); setMessages([]); }}>
+            <button className="ghost" onClick={() => { stop(); carriedRef.current = []; localStorage.removeItem(allergyKey(profile.id)); setMessages([]); }}>
               <span aria-hidden>＋</span><span className="hide-xs"> New chat</span>
             </button>
           )}

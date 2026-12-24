@@ -9,7 +9,10 @@
 import type { UIMessage } from "ai";
 import { normaliseAllergens } from "../domain/allergens.js";
 
-const MONEY = String.raw`(?:₹|rs\.?|inr)?\s*(\d{2,6})(?!\s*(?:min|mins|minutes|km|%|people|persons|portions|plates|pieces|x\b))`;
+// A number that is a count, a time, a distance or a nutrient, not money: "within 100 minutes", "max 10 items",
+// "under 500 calories". (?!\d) stops the regex from backtracking "100 minutes" into a cap of "10".
+const NOT_MONEY = String.raw`(?:min|mins|minutes?|hrs?|hours?|km|kms|kilometers?|m\b|%|people|persons?|pax|portions?|plates?|pieces?|pcs|items?|dishes|dish|servings?|x\b|cal|cals|calories|kcal|g\b|gm|gms|grams?|kg|kgs|ml|litres?|liters?|stars?)`;
+const MONEY = String.raw`(?:₹|rs\.?|inr)?\s*(\d{2,6})(?!\d)(?!\s*` + NOT_MONEY + ")";
 const PATTERNS = [
   new RegExp(String.raw`\b(?:under|below|less than|max(?:imum)?|at most|upto|up to|within|not more than|budget(?: of| is)?)\s*` + MONEY, "i"),
   new RegExp(MONEY + String.raw`\s*(?:se kam|tak|ke andar|or less|max)\b`, "i"),

@@ -5,9 +5,12 @@ describe("price caps stated in chat", () => {
   it.each([
     ["a dessert under 150", 150], ["something spicy under 300 that arrives in 30 minutes", 300], ["below ₹250 please", 250],
     ["budget of 500", 500], ["less than rs 400", 400], ["300 se kam mein kuch", 300], ["up to 600", 600], ["under ₹1,000", 1000], ["max ₹1,00,000", 100000],
+    ["under 500 rupees", 500], ["within ₹100", 100], ["max 250 rs", 250], ["under 300, arriving within 100 minutes", 300],
   ])("%s -> %s", (text, cap) => expect(priceCapIn(text)).toBe(cap));
 
-  it.each(["arrives within 30 minutes", "under 45 mins", "order for 10 people", "make it two", "chicken biryani for two"])(
+  it.each(["arrives within 30 minutes", "under 45 mins", "order for 10 people", "make it two", "chicken biryani for two",
+    "within 100 minutes", "max 10 items", "under 500 calories", "under 500 kcal", "within 2 hours", "within 5 km", "max 3 dishes",
+    "under 20 grams of sugar", "up to 12 pieces", "max 4 plates", "less than 600 cal", "within 90 min please"])(
     "no cap in %s", (text) => expect(priceCapIn(text)).toBeUndefined());
 
   it("the latest stated cap wins", () => {

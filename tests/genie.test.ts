@@ -108,6 +108,7 @@ describe("Genie confirmation gate", () => {
       { text: "Placed!" },
     ]);
     expect(first.body).toContain("RECONFIRMATION_REQUIRED");
+    expect(first.body).toContain('"twiggy/error":{"code":"RECONFIRMATION_REQUIRED"'); // what the UI's reconfirm card reads
     expect(first.body).toContain("Only one place_order attempt per turn");
     expect(await orderCount()).toBe(0);
     await turn("yes, ₹2001 is fine", [{ tool: "place_order", input: {} }, { text: "Placed." }]); // contains a number: not a clean approval

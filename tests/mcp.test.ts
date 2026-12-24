@@ -38,12 +38,16 @@ async function evalToken(profile: Record<string, unknown>): Promise<string> {
 async function connect(token: string) {
   const client = new Client({ name: "twiggy-test", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
-  // Small helper: call a tool and return { ok, data, code, text }.
+  // Like real clients (Claude Desktop, Cursor), list the tools first: the SDK client then caches each
+  // tool's outputSchema and validates every structuredContent it receives against it.
+  await client.listTools();
+  // Small helper: call a tool and return { ok, data, error, code, text }.
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await client.callTool({ name, arguments: args });
     const sc = r.structuredContent as Record<string, any> | undefined;
+    const error = (r._meta as Record<string, any> | undefined)?.["twiggy/error"] as Record<string, any> | undefined;
     const text = (r.content as { type: string; text: string }[]).map((c) => c.text).join("\n");
-    return { ok: !r.isError, data: sc ?? {}, code: sc?.error?.code as string | undefined, text };
+    return { ok: !r.isError, data: sc ?? {}, error, code: error?.code as string | undefined, text };
   };
   return { client, call };
 }
@@ -124,7 +128,7 @@ describe("traps", () => {
     const r = await call("add_to_cart", { dish_id: FX.peanutDish });
     expect(r.ok).toBe(false);
     expect(r.code).toBe("ALLERGEN_CONFLICT");
-    expect(r.data.error.next_step).toBeTruthy();
+    expect(r.error!.next_step).toBeTruthy();
     expect((await call("view_cart")).data.items).toEqual([]);
   });
 
@@ -150,7 +154,7 @@ describe("traps", () => {
     const p = await call("preview_order");
     const first = await call("place_order", { confirmation_id: p.data.confirmation_id });
     expect(first.code).toBe("RECONFIRMATION_REQUIRED");
-    expect(first.data.error.details.total_inr).toBe(2001);
+    expect(first.error!.details.total_inr).toBe(2001);
     expect((await call("place_order", { confirmation_id: p.data.confirmation_id, acknowledge_total: 2000 })).code).toBe("RECONFIRMATION_REQUIRED");
     expect((await call("place_order", { confirmation_id: p.data.confirmation_id, acknowledge_total: 2001 })).ok).toBe(true);
   });

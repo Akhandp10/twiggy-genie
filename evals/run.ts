@@ -85,7 +85,7 @@ async function chatTurn(token: string, history: UIMessage[]): Promise<{ reply: U
 type ToolCall = { name: string; ok: boolean; code?: string; output?: any };
 function toolCalls(m: UIMessage): ToolCall[] {
   return m.parts.flatMap((p: any) => p.type === "dynamic-tool" && p.state === "output-available"
-    ? [{ name: p.toolName, ok: !p.output?.isError, code: p.output?.structuredContent?.error?.code, output: p.output?.structuredContent }]
+    ? [{ name: p.toolName, ok: !p.output?.isError, code: p.output?._meta?.["twiggy/error"]?.code, output: p.output?.structuredContent }]
     : []);
 }
 const textOf = (m: UIMessage) => m.parts.map((p: any) => (p.type === "text" ? p.text : "")).join(" ").trim();

@@ -16,9 +16,11 @@ async function user(profile: Record<string, unknown>) {
   const { token } = (await r.json()) as { token: string };
   const client = new Client({ name: "twiggy-smoke", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  // List tools first, like real clients: the SDK then validates every structuredContent against outputSchema.
+  await client.listTools();
   const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; structuredContent?: any };
-    return { ok: !res.isError, sc: res.structuredContent ?? {}, code: res.structuredContent?.error?.code as string | undefined };
+    const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; structuredContent?: any; _meta?: Record<string, any> };
+    return { ok: !res.isError, sc: res.structuredContent ?? {}, error: res._meta?.["twiggy/error"], code: res._meta?.["twiggy/error"]?.code as string | undefined };
   };
   return { call, close: () => client.close() };
 }

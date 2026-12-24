@@ -8,7 +8,7 @@ import { rupees } from "../api";
 import { CartPanel } from "../components/CartPanel";
 import { DishCards, dishesFrom } from "../components/DishCards";
 import { MicButton } from "../components/MicButton";
-import { ActivityStep, OrderCard, PreviewCard, ReconfirmCard, type ToolPart } from "../components/ToolParts";
+import { ActivityStep, OrderCard, PreviewCard, ReconfirmCard, toolError, type ToolPart } from "../components/ToolParts";
 import { useCart } from "../hooks/useCart";
 
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "preview_order"]);
@@ -200,6 +200,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
                     if (t.type !== "dynamic-tool") return null;
                     const out = t.output;
                     const sc = out?.structuredContent;
+                    const err = toolError(out);
                     const isLatest = m.id === lastAssistant?.id && !busy;
                     const done = t.state === "output-available";
                     return (
@@ -209,8 +210,8 @@ export function ChatPage({ profile }: { profile: Profile }) {
                         {done && t.toolName === "preview_order" && !out?.isError && sc && (
                           <PreviewCard p={sc as Preview} actionable={isLatest} onConfirm={() => send(APPROVE_TEXT)} onRefresh={review} />
                         )}
-                        {done && t.toolName === "place_order" && out?.isError && sc?.error?.code === "RECONFIRMATION_REQUIRED" && (
-                          <ReconfirmCard total={sc.error.details.total_inr} reasons={sc.error.details.reasons ?? []} actionable={isLatest} onApprove={() => send("Yes, go ahead")} />
+                        {done && t.toolName === "place_order" && out?.isError && err?.code === "RECONFIRMATION_REQUIRED" && (
+                          <ReconfirmCard total={err.details.total_inr} reasons={err.details.reasons ?? []} actionable={isLatest} onApprove={() => send("Yes, go ahead")} />
                         )}
                         {done && t.toolName === "place_order" && !out?.isError && sc && <OrderCard initial={sc as Order} />}
                       </div>

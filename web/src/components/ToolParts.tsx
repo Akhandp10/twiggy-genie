@@ -7,7 +7,12 @@ export interface McpResult {
   isError?: boolean;
   content?: { type: string; text?: string }[];
   structuredContent?: Record<string, any>;
+  _meta?: Record<string, any>;
 }
+export interface ToolError { code: string; message: string; next_step: string; details: Record<string, any> }
+
+/** A refused call's error: Twiggy puts it in _meta["twiggy/error"], never in structuredContent. */
+export const toolError = (r: McpResult | undefined): ToolError | undefined => r?._meta?.["twiggy/error"] as ToolError | undefined;
 export interface ToolPart {
   type: "dynamic-tool";
   toolName: string;
@@ -70,7 +75,7 @@ export function ActivityStep({ part }: { part: ToolPart }) {
   const running = part.state === "input-streaming" || part.state === "input-available";
   const failed = part.state === "output-error" || part.output?.isError;
   const text = part.output?.content?.map((c) => c.text).join("\n") ?? part.errorText ?? "";
-  const code = part.output?.structuredContent?.error?.code as string | undefined;
+  const code = toolError(part.output)?.code;
   const sc = part.output?.structuredContent;
   const filters = part.toolName === "search_restaurants" ? searchFilters(part.input) : [];
   const count = part.toolName === "search_restaurants" && typeof sc?.total === "number" ? `${sc.total} found` : null;

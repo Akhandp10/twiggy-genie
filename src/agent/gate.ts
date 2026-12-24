@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { genieGates, type GenieGate } from "../db/schema.js";
 import { isApproval } from "./approval.js";
+import { ERROR_META } from "../mcp/server.js";
 
 export type PlaceAccess =
   | { allowed: false; reason: string }
@@ -40,15 +41,16 @@ const CLEARED = { confirmationId: null, totalInr: null, needsReconfirm: false, p
 const CART_EDITS = new Set(["add_to_cart", "update_cart_item", "clear_cart"]);
 
 /** Updates the gate from a tool result Genie just received over MCP. */
-export async function recordToolResult(userId: string, tool: string, result: { isError?: boolean; structuredContent?: Record<string, any> }) {
+export async function recordToolResult(userId: string, tool: string, result: { isError?: boolean; structuredContent?: Record<string, any>; _meta?: Record<string, any> }) {
   const sc = result.structuredContent ?? {};
+  const error = result._meta?.[ERROR_META] as { code?: string } | undefined;
   if (tool === "preview_order" && !result.isError) {
     await save(userId, {
       confirmationId: sc.confirmation_id, totalInr: sc.total_inr, needsReconfirm: Boolean(sc.needs_second_approval),
       previewedAt: new Date(), reconfirmAskedAt: null,
     });
   } else if (tool === "place_order") {
-    if (result.isError && sc.error?.code === "RECONFIRMATION_REQUIRED") await save(userId, { reconfirmAskedAt: new Date() });
+    if (result.isError && error?.code === "RECONFIRMATION_REQUIRED") await save(userId, { reconfirmAskedAt: new Date() });
     else await save(userId, CLEARED); // placed, or the id is no longer usable
   } else if (CART_EDITS.has(tool) && !result.isError) {
     await save(userId, CLEARED);

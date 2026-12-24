@@ -17,7 +17,7 @@ import { buildInstructions } from "./policy.js";
 export const MAX_STEPS = 8;
 const MAX_HISTORY = 24;
 
-type McpResult = { isError?: boolean; content?: { type: string; text?: string }[]; structuredContent?: Record<string, any> };
+type McpResult = { isError?: boolean; content?: { type: string; text?: string }[]; structuredContent?: Record<string, any>; _meta?: Record<string, any> };
 const textOf = (r: McpResult) => (r.content ?? []).map((c) => c.text ?? "").join("\n");
 
 export function latestUserText(messages: UIMessage[]): string {

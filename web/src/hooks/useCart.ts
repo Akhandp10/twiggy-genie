@@ -3,6 +3,7 @@
 // and the server checks diet, allergens, opening hours and the single-restaurant rule on each one.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type Cart } from "../api";
+import type { ChatLimits } from "../../../src/agent/limits";
 
 export interface CartApi {
   cart: Cart | null;
@@ -17,7 +18,12 @@ export interface CartApi {
   clear: () => Promise<void>;
 }
 
-export function useCart(refreshKey: number): CartApi {
+/**
+ * `limits()` returns this chat's limits (diet, allergies and price cap the user stated, plus the Veg only
+ * switch). They go with every + Add and stepper change, so these clicks obey them exactly like Genie's
+ * own cart changes; the server only lets limits tighten the profile.
+ */
+export function useCart(refreshKey: number, limits: () => ChatLimits = () => ({})): CartApi {
   const [cart, setCart] = useState<Cart | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -51,8 +57,10 @@ export function useCart(refreshKey: number): CartApi {
 
   return {
     cart, loadError, pending, notice, refresh,
-    add: (dishId) => change(dishId, () => api<Cart>("/cart/items", { body: { dish_id: dishId } })),
-    setQty: (dishId, quantity) => change(dishId, () => api<Cart>(`/cart/items/${dishId}`, { method: "PATCH", body: { quantity } })),
+    add: (dishId) => change(dishId, () => api<Cart>("/cart/items", { body: { dish_id: dishId, ...withLimits(limits()) } })),
+    setQty: (dishId, quantity) => change(dishId, () => api<Cart>(`/cart/items/${dishId}`, { method: "PATCH", body: { quantity, ...withLimits(limits()) } })),
     clear: () => change("*", () => api<Cart>("/cart", { method: "DELETE" })),
   };
 }
+
+const withLimits = (l: ChatLimits) => (l.diet || l.allergens?.length || l.budget_inr !== undefined ? { limits: l } : {});

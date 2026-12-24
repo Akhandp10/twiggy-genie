@@ -10,6 +10,7 @@ import { DishCards, dishesFrom } from "../components/DishCards";
 import { MicButton } from "../components/MicButton";
 import { ActivityStep, OrderCard, PreviewCard, ReconfirmCard, toolError, type ToolPart } from "../components/ToolParts";
 import { useCart } from "../hooks/useCart";
+import { chatLimits } from "../../../src/agent/limits";
 
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "preview_order"]);
 const SUGGESTIONS = [
@@ -82,7 +83,9 @@ export function ChatPage({ profile }: { profile: Profile }) {
   const vegRef = useRef(vegOnly);
   const bottom = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const cart = useCart(cartKey);
+  // The same limits Genie enforces (stated in this chat, plus the switch) also bind the dish cards and steppers.
+  const limitsRef = useRef<() => ReturnType<typeof chatLimits>>(() => ({}));
+  const cart = useCart(cartKey, () => limitsRef.current());
 
   useEffect(() => { vegRef.current = vegOnly; localStorage.setItem(vegKey(profile.id), vegOnly ? "1" : "0"); }, [vegOnly, profile.id]);
 
@@ -99,6 +102,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
     onFinish: () => setCartKey((k) => k + 1),
   });
   const busy = status === "submitted" || status === "streaming";
+  limitsRef.current = () => chatLimits(messages, { vegOnly: !strictDiet && vegOnly });
 
   // Persist the conversation locally; the server keeps no chat history (the cart is the source of truth).
   useEffect(() => { localStorage.setItem(storageKey(profile.id), JSON.stringify(messages.slice(-40))); }, [messages, profile.id]);

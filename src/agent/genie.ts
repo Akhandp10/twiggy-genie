@@ -11,7 +11,8 @@ import { now as clockNow } from "../lib/clock.js";
 import { isApproval } from "./approval.js";
 import { decidePlaceAccess, loadGate, recordToolResult } from "./gate.js";
 import { FallbackModel, genieModel, llmSettings } from "./model.js";
-import { statedPriceCap } from "./limits.js";
+import { applyOrderLimits } from "../domain/cart.js";
+import { chatLimits, hasLimits, type ChatDiet, type ChatLimits } from "./limits.js";
 import { buildInstructions } from "./policy.js";
 
 export const MAX_STEPS = 8;
@@ -83,11 +84,29 @@ export interface ChatOptions {
   review?: boolean;
 }
 
-/** Stricter of two diets for this order ("jain" is stricter than "veg"). */
-const STRICTER: Record<string, number> = { eggetarian: 1, veg: 2, jain: 3 };
+const DIET_RANK: Record<string, number> = { eggetarian: 1, veg: 2, jain: 3 };
+const stricterDiet = (a: unknown, b: ChatDiet | undefined) => ((DIET_RANK[String(a)] ?? 0) >= (b ? DIET_RANK[b]! : 0) ? a : b);
+
+/** Adds the chat's limits to a tool call's own: stricter diet, every allergen, the lower budget. Never loosens. */
+export function withChatLimits(tool: string, args: Record<string, unknown>, chat: ChatLimits): Record<string, unknown> {
+  if (!hasLimits(chat)) return args;
+  if (tool === "add_to_cart" || tool === "update_cart_item") {
+    const l = (args.limits ?? {}) as Record<string, unknown>;
+    const budget = Math.min(typeof l.budget_inr === "number" ? l.budget_inr : Infinity, chat.budget_inr ?? Infinity);
+    const diet = stricterDiet(l.diet, chat.diet);
+    const allergens = [...new Set([...((l.allergens as string[] | undefined) ?? []), ...(chat.allergens ?? [])])];
+    return { ...args, limits: { ...l, ...(diet ? { diet } : {}), ...(allergens.length ? { allergens } : {}), ...(Number.isFinite(budget) ? { budget_inr: budget } : {}) } };
+  }
+  if (tool === "search_restaurants") {
+    const diet = stricterDiet(args.diet, chat.diet);
+    const exclude = [...new Set([...((args.exclude_allergens as string[] | undefined) ?? []), ...(chat.allergens ?? [])])];
+    return { ...args, ...(diet ? { diet } : {}), ...(exclude.length ? { exclude_allergens: exclude } : {}) };
+  }
+  return args;
+}
 
 /** Builds the tools for one turn: MCP tools, each wrapped so results update the gate. */
-async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>, priceCap: number | undefined, vegOnly = false) {
+async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>, limits: ChatLimits) {
   const { tools: defs } = await mcp.listTools();
   let placeCalls = 0;
   const tools: ToolSet = {};
@@ -96,20 +115,8 @@ async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typ
       description: def.description ?? def.name,
       inputSchema: jsonSchema(allowNullOptionals(def.inputSchema as Json) as Parameters<typeof jsonSchema>[0]),
       execute: async (input) => {
-        let args = dropNulls(input ?? {}) as Record<string, unknown>;
-        if (priceCap !== undefined && (def.name === "add_to_cart" || def.name === "update_cart_item")) {
-          // The user's own "under ₹X" travels with every cart change (it can only tighten the budget).
-          const limits = (args.limits ?? {}) as Record<string, unknown>;
-          const given = typeof limits.budget_inr === "number" ? limits.budget_inr : Infinity;
-          args = { ...args, limits: { ...limits, budget_inr: Math.min(given, priceCap) } };
-        }
-        if (vegOnly && (def.name === "add_to_cart" || def.name === "update_cart_item")) {
-          // The toggle can only tighten: it becomes this order's diet unless the model asked for a stricter one.
-          const limits = (args.limits ?? {}) as Record<string, unknown>;
-          const diet = (STRICTER[String(limits.diet)] ?? 0) >= STRICTER.veg! ? limits.diet : "veg";
-          args = { ...args, limits: { ...limits, diet } };
-        }
-        if (vegOnly && def.name === "search_restaurants") args = { ...args, veg_only: true };
+        // The user's own limits from this chat travel with every search and cart change, whatever the model sends.
+        let args = withChatLimits(def.name, dropNulls(input ?? {}) as Record<string, unknown>, limits);
         if (def.name === "place_order") {
           if (!access.allowed) return { isError: true, content: [{ type: "text", text: `Not allowed: ${access.reason} Show the preview and wait for the user to confirm.` }] };
           if (placeCalls++ > 0) return { isError: true, content: [{ type: "text", text: "Only one place_order attempt per turn. Ask the user and wait for their reply." }] };
@@ -134,7 +141,11 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
   });
   try {
     const access = decidePlaceAccess(await loadGate(opts.userId), latestUserText(opts.messages));
-    const tools = await gatedTools(mcp, opts.userId, access, statedPriceCap(opts.messages), opts.vegOnly);
+    // Limits stated in this chat (and the Veg only switch) go on the cart first, so the server enforces them
+    // on every later cart change: Genie's, and the web app's + Add and stepper, which bypass the model.
+    const limits = chatLimits(opts.messages, { vegOnly: opts.vegOnly });
+    if (hasLimits(limits)) await applyOrderLimits(opts.userId, limits);
+    const tools = await gatedTools(mcp, opts.userId, access, limits);
     const [cart, recent] = (await Promise.all([
       mcp.callTool({ name: "view_cart", arguments: {} }),
       mcp.callTool({ name: "list_orders", arguments: {} }), // preference memory: what they ordered before

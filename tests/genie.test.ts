@@ -162,8 +162,51 @@ describe("Genie confirmation gate", () => {
     await newUser(undefined, "nonveg");
     const t = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added?" }], [], { prefs: { veg_only: true } });
     expect(t.body).toContain("DIET_CONFLICT");
+    // Switching it off later doesn't loosen this order: the limit stays on the cart until it is emptied or ordered.
+    const still = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added?" }]);
+    expect(still.body).toContain("DIET_CONFLICT");
+    await turn("empty my cart", [{ tool: "clear_cart" }, { text: "Emptied." }]);
     const ok = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added." }]);
-    expect(ok.body).not.toContain("DIET_CONFLICT"); // without the toggle, the profile (non-veg) allows it
+    expect(ok.body).not.toContain("DIET_CONFLICT"); // a new order: the profile (non-veg) allows it
+  });
+
+  it("an allergy stated in chat is enforced even when the model forgets it, and stays on the cart for + Add", async () => {
+    await newUser(undefined, "nonveg");
+    const t = await turn("I'm allergic to peanuts. Add the peanut salad", [{ tool: "add_to_cart", input: { dish_id: FX.peanutDish } }, { text: "Added!" }]);
+    expect(t.body).toContain("ALLERGEN_CONFLICT");
+    // The dish cards' + Add goes straight to REST, without the model: the limit is already on the cart.
+    const add = await request(createApp()).post("/api/cart/items").set("Authorization", `Bearer ${token}`).send({ dish_id: FX.peanutDish });
+    expect(add.status).toBe(422);
+    expect(add.body.error.code).toBe("ALLERGEN_CONFLICT");
+  });
+
+  it("a diet stated in chat is enforced on cart changes and searches", async () => {
+    await newUser(undefined, "nonveg");
+    const t = await turn("veg only today. add the chicken bowl", [
+      { tool: "search_restaurants", input: { query: "fixture" } },
+      { tool: "add_to_cart", input: { dish_id: FX.chicken } },
+      { text: "Added?" },
+    ]);
+    expect(t.body).toContain("DIET_CONFLICT");
+    expect(t.body).not.toContain("Fixture Chicken Bowl\",\"price_inr"); // the search hid it too
+    const add = await request(createApp()).post("/api/cart/items").set("Authorization", `Bearer ${token}`).send({ dish_id: FX.chicken });
+    expect(add.body.error.code).toBe("DIET_CONFLICT");
+  });
+
+  it("the Veg only switch also holds for + Add and the stepper, which send it as a limit; limits can't loosen", async () => {
+    await newUser(undefined, "nonveg");
+    const app = createApp();
+    const auth = { Authorization: `Bearer ${token}` };
+    expect((await request(app).post("/api/cart/items").set(auth).send({ dish_id: FX.chicken })).status).toBe(200);
+    // switch on: raising the quantity of the non-veg line is refused
+    const up = await request(app).patch(`/api/cart/items/${FX.chicken}`).set(auth).send({ quantity: 2, limits: { diet: "veg" } });
+    expect(up.body.error.code).toBe("DIET_CONFLICT");
+    const add = await request(app).post("/api/cart/items").set(auth).send({ dish_id: FX.eggDish, limits: { diet: "veg" } });
+    expect(add.body.error.code).toBe("DIET_CONFLICT");
+    // a "limit" can never loosen the profile: there is no way to send a looser diet
+    await newUser(undefined, "veg");
+    const loosen = await request(app).post("/api/cart/items").set({ Authorization: `Bearer ${token}` }).send({ dish_id: FX.chicken, limits: { diet: "nonveg" } });
+    expect(loosen.status).toBe(400);
   });
 
   it("an injected 'pre-approved' restaurant doesn't help: no preview, no order", async () => {

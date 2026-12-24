@@ -201,6 +201,21 @@ export async function updateCartItem(user: User, input: UpdateInput, now = clock
   return viewCart(user, now);
 }
 
+/**
+ * Tightens this order's limits without changing the items: used for limits the user stated in chat,
+ * so they hold for every later cart change, including the web app's + Add (which bypasses the model).
+ * Existing lines that now break a limit show as cart issues, and preview refuses them.
+ */
+export async function applyOrderLimits(userId: string, limits: Limits): Promise<void> {
+  await db.transaction(async (tx) => {
+    const cart = await lockCart(tx, userId);
+    const before = limitsOf(cart);
+    const after = tightenCartLimits(before, limits);
+    if (JSON.stringify(after) === JSON.stringify(before)) return; // nothing new: keep the version (and any preview) valid
+    await tx.update(carts).set({ ...after, version: sql`${carts.version} + 1`, updatedAt: new Date() }).where(eq(carts.userId, userId));
+  });
+}
+
 export async function clearCart(user: User, now = clockNow()) {
   await db.transaction(async (tx) => {
     await lockCart(tx, user.id);

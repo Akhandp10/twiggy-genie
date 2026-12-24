@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { priceCapIn, statedPriceCap } from "../src/agent/limits.js";
+import { chatLimits, priceCapIn, statedPriceCap } from "../src/agent/limits.js";
 
 describe("price caps stated in chat", () => {
   it.each([
@@ -14,5 +14,41 @@ describe("price caps stated in chat", () => {
     const m = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
     expect(statedPriceCap([m("1", "user", "dessert under 150"), m("2", "assistant", "None under 150."), m("3", "user", "ok, up to 300 then")])).toBe(300);
     expect(statedPriceCap([m("1", "user", "something nice")])).toBeUndefined();
+  });
+});
+
+describe("diet and allergies stated in chat", () => {
+  const m = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
+  const said = (...texts: string[]) => chatLimits(texts.map((t, i) => m(String(i), "user", t)));
+
+  it.each([
+    ["I'm allergic to peanuts", ["peanut"]], ["no dairy please", ["dairy"]], ["something without eggs", ["egg"]],
+    ["I have a gluten allergy", ["gluten"]], ["gluten-free dinner", ["gluten"]], ["avoid shellfish", ["shellfish"]],
+    ["I can't have milk", ["dairy"]], ["mujhe peanut se allergy hai", ["peanut"]], ["allergic to peanuts and cashews", ["peanut", "tree_nut"]],
+    ["no nuts/dairy", ["dairy", "peanut", "tree_nut"]],
+  ])("%s -> allergens %j", (text, allergens) => expect(said(text).allergens).toEqual(allergens));
+
+  it.each([
+    ["veg only please", "veg"], ["I'm vegetarian", "veg"], ["something pure veg", "veg"], ["no meat today", "veg"],
+    ["a jain thali", "jain"], ["I'm eggetarian", "eggetarian"], ["a veg biryani under 300", "veg"],
+  ])("%s -> diet %s", (text, diet) => expect(said(text).diet).toBe(diet));
+
+  it.each(["something non-veg", "non veg biryani", "I'm not vegetarian", "chicken please", "no problem, go ahead", "no, make it two", "nothing fried"])(
+    "no diet or allergen limit in %s", (text) => {
+      const l = said(text);
+      expect(l.diet).toBeUndefined();
+      expect(l.allergens ?? []).toEqual([]);
+    });
+
+  it("collects limits from every user message (they only tighten), never from Genie's replies", () => {
+    const l = chatLimits([m("1", "user", "I'm allergic to peanuts"), m("2", "assistant", "No dairy? Veg only?"), m("3", "user", "veg only, under 300")]);
+    expect(l).toEqual({ diet: "veg", allergens: ["peanut"], budget_inr: 300 });
+  });
+
+  it("the Veg only switch adds a veg diet; jain stated in chat stays stricter", () => {
+    expect(chatLimits([], { vegOnly: true })).toEqual({ diet: "veg" });
+    expect(said("a jain thali").diet).toBe("jain");
+    expect(chatLimits([m("1", "user", "a jain thali")], { vegOnly: true }).diet).toBe("jain");
+    expect(chatLimits([])).toEqual({});
   });
 });

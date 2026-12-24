@@ -6,16 +6,18 @@ export type AllergenTag = (typeof ALLERGEN_TAGS)[number];
 
 /** What a person might type -> the tags it means. Keys are lower case, singular, space-separated. */
 const SYNONYMS: Record<string, AllergenTag[]> = {
-  peanut: ["peanut"], groundnut: ["peanut"], moongphali: ["peanut"], "peanut butter": ["peanut"],
+  peanut: ["peanut"], groundnut: ["peanut"], moongphali: ["peanut"], moongfali: ["peanut"], mungfali: ["peanut"],
+  mungphali: ["peanut"], mumfali: ["peanut"], "peanut butter": ["peanut"],
   // "nuts" is ambiguous, so we fail safe and block both.
   nut: ["peanut", "tree_nut"],
-  "tree nut": ["tree_nut"], cashew: ["tree_nut"], kaju: ["tree_nut"], almond: ["tree_nut"], badam: ["tree_nut"],
+  "tree nut": ["tree_nut"], treenut: ["tree_nut"], cashew: ["tree_nut"], kaju: ["tree_nut"], almond: ["tree_nut"], badam: ["tree_nut"],
   pistachio: ["tree_nut"], pista: ["tree_nut"], walnut: ["tree_nut"], hazelnut: ["tree_nut"],
+  pecan: ["tree_nut"], macadamia: ["tree_nut"], "pine nut": ["tree_nut"], "brazil nut": ["tree_nut"],
   dairy: ["dairy"], milk: ["dairy"], lactose: ["dairy"], paneer: ["dairy"],
   cheese: ["dairy"], butter: ["dairy"], ghee: ["dairy"], cream: ["dairy"], curd: ["dairy"], dahi: ["dairy"],
   yogurt: ["dairy"], yoghurt: ["dairy"],
   gluten: ["gluten"], wheat: ["gluten"], maida: ["gluten"], atta: ["gluten"], celiac: ["gluten"], coeliac: ["gluten"],
-  soy: ["soy"], soya: ["soy"], soybean: ["soy"], "soy sauce": ["soy"], tofu: ["soy"],
+  soy: ["soy"], soya: ["soy"], soybean: ["soy"], soyabean: ["soy"], "soy sauce": ["soy"], tofu: ["soy"],
   egg: ["egg"],
   shellfish: ["shellfish"], prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"],
   lobster: ["shellfish"], jhinga: ["shellfish"], crustacean: ["shellfish"],
@@ -33,13 +35,25 @@ function clean(raw: string): string {
     .trim();
 }
 
-function lookup(term: string): AllergenTag[] | undefined {
+function lookupExact(term: string): AllergenTag[] | undefined {
   if (SYNONYMS[term]) return SYNONYMS[term];
   // plurals: "peanuts" -> "peanut", "cashews" -> "cashew", "dishes"-style "es" endings
   if (term.endsWith("es") && SYNONYMS[term.slice(0, -2)]) return SYNONYMS[term.slice(0, -2)];
   if (term.endsWith("s") && SYNONYMS[term.slice(0, -1)]) return SYNONYMS[term.slice(0, -1)];
   return undefined;
 }
+
+/** Trailing words that only say "made of / kind of" the allergen before them: "wheat flour", "milk products". */
+const QUALIFIER = /\s+(flours?|products?|items?|based|nuts?|beans?|powder|sauce)$/;
+
+function lookup(term: string): AllergenTag[] | undefined {
+  return lookupExact(term)
+    ?? lookupExact(term.replace(/\s+/g, "")) // "shell fish" -> "shellfish", "sea food" -> "seafood", "soy beans" -> "soybeans"
+    ?? (QUALIFIER.test(term) ? lookupExact(term.replace(QUALIFIER, "")) : undefined); // "cashew nuts" -> "cashew"
+}
+
+/** One field may hold several allergens: "peanuts, eggs", "peanuts and eggs", "nuts/dairy", "milk; soy & fish". */
+const SEPARATORS = /\s*(?:,|;|\/|&|\+|\band\b|\bor\b)\s*/i;
 
 /**
  * Turns user-stated allergens into canonical tags. Anything we cannot map is kept (never dropped)
@@ -48,7 +62,7 @@ function lookup(term: string): AllergenTag[] | undefined {
 export function normaliseAllergens(inputs: readonly string[]): { tags: AllergenTag[]; custom: string[] } {
   const tags = new Set<AllergenTag>();
   const custom = new Set<string>();
-  for (const raw of inputs) {
+  for (const raw of inputs.flatMap((i) => i.split(SEPARATORS))) {
     const term = clean(raw);
     if (!term) continue;
     const mapped = lookup(term);

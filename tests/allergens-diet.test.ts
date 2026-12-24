@@ -16,6 +16,22 @@ describe("allergen synonyms", () => {
     expect(normaliseAllergens(input)).toEqual({ tags, custom: [] });
   });
 
+  it.each([
+    // several allergens typed into one field
+    [["peanuts, eggs"], ["egg", "peanut"]], [["peanuts and eggs"], ["egg", "peanut"]], [["nuts/dairy"], ["dairy", "peanut", "tree_nut"]],
+    [["milk; soy & fish"], ["dairy", "fish", "soy"]],
+    // spellings people actually type
+    [["cashew nuts"], ["tree_nut"]], [["wheat flour"], ["gluten"]], [["shell fish"], ["shellfish"]], [["sea food"], ["fish", "shellfish"]],
+    [["milk products"], ["dairy"]], [["soy beans"], ["soy"]], [["treenut"], ["tree_nut"]], [["mungfali"], ["peanut"]],
+    [["pine nuts"], ["tree_nut"]], [["Peanut butter"], ["peanut"]],
+  ])("split and spelling: %j -> %j", (input, tags) => {
+    expect(normaliseAllergens(input)).toEqual({ tags, custom: [] });
+  });
+
+  it("splitting keeps the parts it can't map", () => {
+    expect(normaliseAllergens(["peanuts, mustard seeds"])).toEqual({ tags: ["peanut"], custom: ["mustard seeds"] });
+  });
+
   it("keeps allergens it can't map instead of dropping them", () => {
     expect(normaliseAllergens(["Sesame", "peanut", "mustard seeds"])).toEqual({ tags: ["peanut"], custom: ["mustard seeds", "sesame"] });
   });

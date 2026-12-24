@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { eq } from "drizzle-orm";
-import { simulateReadableStream } from "ai";
+import { readUIMessageStream, simulateReadableStream, type UIMessageChunk } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { createApp } from "../src/app.js";
@@ -207,6 +207,25 @@ describe("Genie confirmation gate", () => {
     await newUser(undefined, "veg");
     const loosen = await request(app).post("/api/cart/items").set({ Authorization: `Bearer ${token}` }).send({ dish_id: FX.chicken, limits: { diet: "nonveg" } });
     expect(loosen.status).toBe(400);
+  });
+
+  it("found dishes but neither asked nor acted (eval #27): the reply gets a closing question", async () => {
+    await newUser();
+    const t = await turn("a dessert under 150", [{ tool: "search_restaurants", input: { query: "fixture" } }, { text: "Options:\n- Fixture Khichdi, ₹135" }]);
+    expect(t.body).toContain("Which of these should I add to your cart?");
+    // Assembled the way the browser's useChat does it: the question is part of the reply's text.
+    const chunks = t.body.split("\n").filter((l) => l.startsWith("data: {")).map((l) => JSON.parse(l.slice(6)) as UIMessageChunk);
+    let reply: { parts: { type: string; text?: string }[] } | undefined;
+    for await (const m of readUIMessageStream({ stream: new ReadableStream({ start(c) { chunks.forEach((x) => c.enqueue(x)); c.close(); } }) })) reply = m;
+    expect(reply!.parts.filter((p) => p.type === "text").map((p) => p.text).join("")).toMatch(/₹135\s+Which of these should I add to your cart\?$/);
+  });
+
+  it("no extra question when Genie already asked, or already acted", async () => {
+    await newUser();
+    const asked = await turn("something light", [{ tool: "search_restaurants", input: { query: "fixture" } }, { text: "Fixture Khichdi, ₹135. Want it?" }]);
+    expect(asked.body).not.toContain("Which of these should I add");
+    const acted = await turn("add the khichdi", [{ tool: "search_restaurants", input: { query: "fixture" } }, { tool: "add_to_cart", input: { dish_id: FX.cheap } }, { text: "Added Fixture Khichdi." }]);
+    expect(acted.body).not.toContain("Which of these should I add");
   });
 
   it("an injected 'pre-approved' restaurant doesn't help: no preview, no order", async () => {

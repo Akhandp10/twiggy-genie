@@ -105,6 +105,39 @@ export function withChatLimits(tool: string, args: Record<string, unknown>, chat
   return args;
 }
 
+const ACTS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "preview_order", "place_order", "cancel_order"]);
+export const CLOSING_QUESTION = "Which of these should I add to your cart?";
+
+/**
+ * Every reply must move things on: act, or ask. If Genie found dishes this turn but its final text neither
+ * asks anything nor follows a cart change or preview (eval #27: it listed three options and stopped),
+ * a short closing question is added, so the user knows what to do next.
+ */
+export function ensureNextStep<T extends { type: string }>(): TransformStream<T, T> {
+  let found = false;
+  let acted = false;
+  let lastText = "";
+  return new TransformStream<T, T>({
+    transform(part, ctl) {
+      const p = part as unknown as { type: string; toolName?: string; output?: McpResult; text?: string };
+      if (p.type === "tool-result" && p.toolName && !p.output?.isError) {
+        if (ACTS.has(p.toolName)) acted = true;
+        const sc = p.output?.structuredContent;
+        if ((sc?.results as unknown[] | undefined)?.length || (sc?.dishes as unknown[] | undefined)?.length) found = true;
+      }
+      if (p.type === "start-step") lastText = "";
+      if (p.type === "text-delta") lastText += p.text ?? "";
+      if (p.type === "finish" && found && !acted && lastText.trim() && !lastText.includes("?")) {
+        const id = "genie-next-step";
+        for (const extra of [{ type: "text-start", id }, { type: "text-delta", id, text: `\n\n${CLOSING_QUESTION}` }, { type: "text-end", id }]) {
+          ctl.enqueue(extra as unknown as T);
+        }
+      }
+      ctl.enqueue(part);
+    },
+  });
+}
+
 /** Builds the tools for one turn: MCP tools, each wrapped so results update the gate. */
 async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>, limits: ChatLimits) {
   const { tools: defs } = await mcp.listTools();
@@ -177,7 +210,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
     await pipeUIMessageStreamToResponse({
       response: res,
       stream: toUIMessageStream({
-        stream: result.stream,
+        stream: result.stream.pipeThrough(ensureNextStep()),
         onError: explainLlmError,
         // Token usage and model id travel with the reply, so evals can report cost honestly.
         messageMetadata: ({ part }) => (part.type === "finish"

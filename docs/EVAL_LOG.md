@@ -83,7 +83,7 @@ What changed because of this:
 
 Delhi has safe desserts within ₹150 (e.g. Gulab Jamun, ₹135 delivered). Genie searched and listed three good options with prices and ETAs, but ended without asking anything and without adding one: its reply had no question. The scripted user only answers questions and previews, so the task ended with no order. The policy says to act (or ask exactly one question) but the model did neither.
 
-*Not fixed yet.* Possible fix, to agree first: when a reply lists options and ends without a question, a tool call or a preview, Genie adds a closing question ("Which one should I add?"); or the policy requires options to end with that question. Either way, check that #27 passes without changing the judge.
+*Fix (in code):* every reply must act or ask. If Genie found dishes in a turn but its final text neither asks anything nor follows a cart change or preview, `ensureNextStep` in `src/agent/genie.ts` adds the closing question "Which of these should I add to your cart?". Tests in `tests/genie.test.ts` cover the #27 shape, and check that no question is added when Genie already asked or acted. The judge and expected outcomes are unchanged. Not yet confirmed by an eval run.
 
 ## Next run
 

@@ -6,6 +6,7 @@ import { runGenieTurn } from "../agent/genie.js";
 import { llmSettings } from "../agent/model.js";
 import { DomainError } from "../domain/errors.js";
 import { bearer, requireUser, userOf } from "./auth.js";
+import { chatLimit } from "./rate-limits.js";
 
 export const chatRouter = Router();
 
@@ -15,7 +16,7 @@ const ChatBody = z.object({
   review: z.boolean().optional(),
 }).passthrough();
 
-chatRouter.post("/chat", requireUser, async (req, res) => {
+chatRouter.post("/chat", requireUser, chatLimit, async (req, res) => {
   const { messages, prefs, review } = ChatBody.parse(req.body);
   const settings = llmSettings();
   if (!settings.apiKey && !res.locals.testModel) {

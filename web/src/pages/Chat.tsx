@@ -47,6 +47,12 @@ function Text({ text }: { text: string }) {
   );
 }
 
+/** Server errors reach useChat as the raw response body; show the message inside our { error } shape. */
+function readableError(message: string): string {
+  try { return (JSON.parse(message) as { error?: { message?: string } }).error?.message ?? message; }
+  catch { return message || "Something went wrong."; }
+}
+
 /** The newest preview the user hasn't answered yet, if it is still valid for the cart as it is now. */
 function pendingPreview(messages: UIMessage[], cart: Cart | null): Preview | null {
   if (!cart || cart.items.length === 0) return null;
@@ -240,7 +246,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
           )}
           {error && (
             <div className="error-box" role="alert">
-              <span>{error.message || "Something went wrong."}</span>
+              <span>{readableError(error.message)}</span>
               <button onClick={() => { clearError(); void regenerate(); }}>Retry</button>
             </div>
           )}

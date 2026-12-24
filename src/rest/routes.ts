@@ -1,6 +1,7 @@
 // REST API: a thin layer. Each handler validates input with the shared schema and calls one domain service.
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
+import { loginLimits, signupLimit } from "./rate-limits.js";
 import { config } from "../config.js";
 import { addToCart, clearCart, updateCartItem, viewCart } from "../domain/cart.js";
 import { placeOrder, previewOrder } from "../domain/checkout.js";
@@ -19,11 +20,11 @@ api.get("/cities", async (_req, res) => {
 });
 
 // ---- auth ----
-api.post("/auth/signup", async (req, res) => {
+api.post("/auth/signup", signupLimit, async (req, res) => {
   const { user, token } = await signup(S.SignupInput.parse(req.body));
   res.status(201).json({ token, user: publicProfile(user) });
 });
-api.post("/auth/login", async (req, res) => {
+api.post("/auth/login", ...loginLimits, async (req, res) => {
   const { email, password } = S.LoginInput.parse(req.body);
   const { user, token } = await login(email, password);
   res.json({ token, user: publicProfile(user) });

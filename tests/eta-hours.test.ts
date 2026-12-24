@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { etaMinutes, haversineKm } from "../src/domain/eta.js";
-import { isOpenAt, minuteOfDayIst, parseHours } from "../src/domain/hours.js";
+import { formatHours, minuteOfDayIst, parseHours, takesOrders } from "../src/domain/hours.js";
 import { ist } from "./helpers.js";
 
 describe("ETA", () => {
@@ -26,25 +26,23 @@ describe("opening hours in Asia/Kolkata", () => {
     expect(minuteOfDayIst(new Date("2026-12-23T20:00:00Z"))).toBe(90); // 01:30 IST next day
   });
 
-  const day = { isOpen: true, ...{ openMinute: 600, closeMinute: 1380 } }; // 10:00-23:00
-  const night = { isOpen: true, openMinute: 1080, closeMinute: 120 }; // 18:00-02:00
+  const day = { isOpen: true, openMinute: 600, closeMinute: 1380 }; // listed 10:00-23:00
+  const night = { isOpen: true, openMinute: 1080, closeMinute: 120 }; // listed 18:00-02:00
 
-  it("handles a normal window, closing time exclusive", () => {
-    expect(isOpenAt(day, ist("09:59"))).toBe(false);
-    expect(isOpenAt(day, ist("10:00"))).toBe(true);
-    expect(isOpenAt(day, ist("22:59"))).toBe(true);
-    expect(isOpenAt(day, ist("23:00"))).toBe(false);
+  it("is_open alone decides: listed hours never close a restaurant", () => {
+    for (const t of ["05:00", "09:59", "12:00", "23:00", "23:30", "01:59", "02:00"]) {
+      expect(takesOrders(day), t).toBe(true);
+      expect(takesOrders(night), t).toBe(true);
+    }
   });
 
-  it("handles a window that crosses midnight", () => {
-    expect(isOpenAt(night, ist("12:00"))).toBe(false);
-    expect(isOpenAt(night, ist("18:00"))).toBe(true);
-    expect(isOpenAt(night, ist("23:59"))).toBe(true);
-    expect(isOpenAt(night, ist("01:59"))).toBe(true);
-    expect(isOpenAt(night, ist("02:00"))).toBe(false);
+  it("is_open false never takes orders", () => {
+    expect(takesOrders({ ...day, isOpen: false })).toBe(false);
   });
 
-  it("is always closed when is_open is false", () => {
-    expect(isOpenAt({ ...day, isOpen: false }, ist("12:00"))).toBe(false);
+  it("listed hours are kept as information, including windows that cross midnight", () => {
+    expect(formatHours(day)).toBe("10:00-23:00");
+    expect(formatHours(night)).toBe("18:00-02:00");
   });
+
 });

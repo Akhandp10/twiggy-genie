@@ -29,7 +29,7 @@ export const SearchInput = z.object({
   max_eta_minutes: z.number().int().min(1).max(300).optional().describe("Maximum delivery time in minutes (prep + travel)."),
   min_spice: z.number().int().min(0).max(5).optional().describe("Minimum spice level 0-5. 'Spicy' means 3 or more."),
   max_spice: z.number().int().min(0).max(5).optional().describe("Maximum spice level 0-5. 'Mild' means 1 or less."),
-  open_now: z.boolean().optional().describe("Default true: only restaurants open now."),
+  open_now: z.boolean().optional().describe("Default true: only restaurants taking orders (is_open). Listed hours never hide a restaurant."),
   sort_by: z.enum(["relevance", "rating", "price", "eta", "spice"]).optional(),
   limit: z.number().int().min(1).max(25).optional().describe("Default 10, max 25."),
   offset: z.number().int().min(0).optional().describe("For the next page, pass next_offset from the previous result."),

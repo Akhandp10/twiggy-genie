@@ -27,3 +27,12 @@ describe("preference memory", () => {
     expect(text).toContain("Desi House 12");
   });
 });
+
+describe("open state in Genie's instructions", () => {
+  it("tells Genie that listed hours never make a restaurant closed, even late at night", () => {
+    const text = buildInstructions({ cartSummary: "Cart is empty.", recentOrders: "", access: { allowed: false, reason: "no preview" }, now: ist("01:30") });
+    expect(text).toMatch(/closed only when a tool says so/);
+    expect(text).toMatch(/never call a restaurant closed, or avoid it, because of its hours or the time of day/);
+    expect(text).not.toMatch(/few restaurants are open|opening hours/);
+  });
+});

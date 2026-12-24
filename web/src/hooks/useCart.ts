@@ -1,6 +1,6 @@
 // One cart for the whole chat page: the dish cards in the conversation and the cart panel read and
 // change the same state. The server is always the source of truth: every change returns the new cart,
-// and the server checks diet, allergens, opening hours and the single-restaurant rule on each one.
+// and the server checks diet, allergens, whether the restaurant takes orders, and the single-restaurant rule on each one.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type Cart } from "../api";
 import type { ChatLimits } from "../../../src/agent/limits";

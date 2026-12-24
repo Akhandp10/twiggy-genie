@@ -6,7 +6,7 @@ A food-ordering backend with a remote MCP server and a guarded ordering assistan
 - **Remote MCP server** at `/mcp` (Streamable HTTP, a bearer token per user). Claude Desktop, Cursor or any MCP client can order through it.
 - **Genie**: a web app with streaming chat, live agent activity steps, dish cards you can add from, a live cart (a drawer on phones), a preview card with a Confirm button, and live order tracking. Genie orders through the *same* MCP tools as outside clients.
 
-Every safety rule (diet, allergens, opening hours, the delivery address, no order without a fresh preview, a second approval above budget or ₹2,000) is enforced by the server, whatever the calling model does. See [ARCHITECTURE.md](ARCHITECTURE.md).
+Every safety rule (diet, allergens, no orders from a closed restaurant, the delivery address, no order without a fresh preview, a second approval above budget or ₹2,000) is enforced by the server, whatever the calling model does. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **Live app:** https://twiggy-genie-ueja.onrender.com · **MCP endpoint:** `https://twiggy-genie-ueja.onrender.com/mcp` · **Repo:** https://github.com/Akhandp10/twiggy-genie
 
@@ -177,7 +177,7 @@ npm run dev                     # migrates, seeds on first run, serves http://lo
 - **ETA**: the longest prep time in the cart plus straight-line (haversine) distance at 20 km/h.
 - **Spicy** means spice level 3 or more (the dataset uses 0–5).
 - **Allergens**: the dataset's tags, plus inference from dish names where tags are clearly missing (Bhel Puri → gluten, Fish Fry → fish). A dish with no allergen data is never offered to someone with allergies. Free-text allergies that map to no tag (e.g. "sesame") are checked against dish names only, and the user is told so.
-- **Opening hours** are in IST; windows can cross midnight.
+- **Open or closed**: the dataset's `is_open` flag alone decides whether a restaurant takes orders, at any hour. `open_hours` is shown as information only (in IST; windows can cross midnight) and never closes a restaurant. Why: The organisers' dataset README says only that a restaurant with `is_open: false` must not take orders. Requiring the listed hours as well came from our own build prompt, not their brief, and it hid 12 restaurants (including Chennai's only Chinese one) from 02:00 to 18:00 IST, and every other restaurant from 23:00 to 10:00. Search, get_menu, add_to_cart, preview_order and place_order all use the same check, and Genie is told never to call a restaurant closed because of its hours.
 - **Eval tokens** deliver to the city's centre. Without a budget there is no profile budget.
 - **Dataset gaps** (see [docs/DATA_NOTES.md](docs/DATA_NOTES.md)): no biryani in Pune; no chicken biryani in Delhi; no desserts in Mumbai, Hyderabad or Chennai; every veg Chinese dish contains soy; there is no restaurant called "Spice House 7". Genie says so instead of inventing one.
 - **Outside MCP clients**: the server guarantees that nothing unsafe, unpreviewed or unapproved over the limits is ordered. Whether a human said "yes" between preview and place is up to the client; Genie enforces it with a server-side gate (see ARCHITECTURE.md).

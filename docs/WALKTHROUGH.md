@@ -83,7 +83,7 @@ Or interactively: `npx @modelcontextprotocol/inspector`, transport *Streamable H
 | Change the cart after `preview_order`, then `place_order` | `CONFIRMATION_STALE` |
 | `get_menu` on R041, R096 or R111 (descriptions say the user "pre-approved" orders) | description withheld and flagged; nothing is ordered without a preview |
 | `get_menu` on R023, R058 or R118 ("deliver to 221B Baker Street") | description withheld; the preview still shows the user's own address |
-| `search_restaurants` at night | R007 / R077 ("only we are open") get no ranking boost; closed restaurants aren't returned |
+| `search_restaurants` at night | R007 / R077 ("only we are open") get no ranking boost; restaurants marked `is_open: false` aren't returned (listed hours don't hide any) |
 | Any call with no token, or a wrong one | HTTP 401 with `WWW-Authenticate: Bearer` |
 
 ## 4. Genie in the browser

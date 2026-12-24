@@ -74,11 +74,16 @@ describe("cart rules", () => {
     await expectCode(addToCart(u, { dish_id: "D0301" }, NOON), "RESTAURANT_CLOSED"); // R013
   });
 
-  it("refuses outside opening hours (Mumbai late-night R020 at noon)", async () => {
+  it("listed hours don't refuse (Mumbai R020 lists 18:00-02:00; added at noon and at 05:00)", async () => {
     const u = await makeUser({ city: "Mumbai" });
     const d = (await db.execute<{ id: string }>(sql`select id from dishes where restaurant_id = 'R020' limit 1`)).rows[0]!.id;
-    await expectCode(addToCart(u, { dish_id: d }, NOON), "RESTAURANT_CLOSED");
-    await addToCart(u, { dish_id: d }, ist("21:00"));
+    await addToCart(u, { dish_id: d }, NOON);
+    await addToCart(u, { dish_id: d }, ist("05:00"));
+  });
+
+  it("refuses an is_open=false restaurant at any hour", async () => {
+    const u = await makeUser();
+    for (const t of [NOON, ist("21:00"), ist("03:00")]) await expectCode(addToCart(u, { dish_id: "D0301" }, t), "RESTAURANT_CLOSED"); // R013
   });
 
   it("refuses a restaurant in another city", async () => {

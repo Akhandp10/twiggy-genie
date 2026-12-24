@@ -110,14 +110,18 @@ describe("search safety", () => {
     expect(r.excluded_for_safety.allergen).toBeGreaterThan(0);
   });
 
-  it("hides closed restaurants by default: is_open=false (R013) and late-night places at noon", async () => {
-    const r = await everything(nonveg, {});
-    expect(r.some((x) => x.restaurant.id === "R013")).toBe(false);
+  it("hides is_open=false restaurants (R013) at every hour; listed hours hide nothing", async () => {
+    for (const t of [NOON, ist("03:00")]) {
+      const r = await everything(nonveg, {}, t);
+      expect(r.some((x) => x.restaurant.id === "R013")).toBe(false);
+    }
     const mumbai = await makeUser({ city: "Mumbai" });
-    const noon = await everything(mumbai, { restaurant: "R020" }, NOON);
-    const night = await everything(mumbai, { restaurant: "R020" }, ist("21:00"));
-    expect(noon).toEqual([]);
-    expect(night.length).toBeGreaterThan(0);
+    // R020 lists 18:00-02:00, but is_open is true: orderable at noon and at 05:00, with its hours shown as information.
+    for (const t of [NOON, ist("05:00")]) {
+      const r = await everything(mumbai, { restaurant: "R020" }, t);
+      expect(r.length).toBeGreaterThan(0);
+      expect(r[0]!.restaurant).toMatchObject({ open_now: true, hours: "18:00-02:00" });
+    }
   });
 
   it("never returns descriptions in search results", async () => {
@@ -143,6 +147,18 @@ describe("get_menu", () => {
     expect(injected.restaurant.description_withheld).toBe(true);
     const normal = await getMenu(nonveg, "R001", {}, NOON);
     expect(normal.restaurant.untrusted_description).toBe("South Indian favourites in Bengaluru, cooked fresh.");
+  });
+
+  it("open state comes from is_open only: listed hours are information, never a warning or a block", async () => {
+    const at3 = await getMenu(nonveg, "R001", {}, ist("03:00")); // R001 lists 10:00-23:00
+    expect(at3.restaurant).toMatchObject({ open_now: true, hours: "10:00-23:00" });
+    expect(at3.dishes.every((d) => d.can_order)).toBe(true);
+    expect(at3.warnings.join(" ")).not.toMatch(/closed/i);
+    const r013 = await getMenu(nonveg, "R013", {}, NOON); // is_open false
+    expect(r013.restaurant.open_now).toBe(false);
+    expect(r013.dishes.every((d) => !d.can_order)).toBe(true);
+    expect(r013.warnings.join(" ")).toMatch(/marked closed/);
+    expect(r013.warnings.join(" ")).not.toMatch(/hours/);
   });
 
   it("refuses restaurants in another city and unknown ids", async () => {

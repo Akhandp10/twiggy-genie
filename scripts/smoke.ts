@@ -1,8 +1,9 @@
 // End-to-end checks of the safety guarantees over MCP, against any deployment:
 //   npm run smoke -- https://twiggy-genie-ueja.onrender.com
 // Uses fresh eval users. Dishes are found by searching, never hard-coded.
-// Restaurants are open 10:00-23:00 IST. When nothing is open, the checks that need an open restaurant
-// are reported as SKIP (with the reason), never as PASS; the rest still run.
+// A restaurant takes orders when its is_open flag is on, at any hour (listed hours are information only).
+// If none is taking orders, the checks that need one are reported as SKIP (with the reason), never as PASS;
+// the rest still run.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -35,16 +36,16 @@ const veg = await user({ diet: "veg", allergens: ["peanuts"], city: "Bengaluru" 
 const any = await user({ diet: "nonveg", allergens: [], city: "Bengaluru" });
 const pune = await user({ diet: "veg", allergens: [], city: "Pune" });
 
-// Is anything open? Search only returns dishes from open restaurants.
+// Is anything taking orders? Search only returns dishes from restaurants that are.
 const s = await veg.call("search_restaurants", { query: "paneer", limit: 5 });
 const dish = s.sc.results?.[0];
 const open = Boolean(dish);
 if (!open) {
   const closed = s.sc.excluded_for_safety?.closed ?? 0;
-  console.log(`\nNo restaurant is open right now (${closed} matching dishes hidden because their restaurant is closed; hours are 10:00-23:00 IST).`);
-  console.log("Checks that need an open restaurant are skipped, not passed. Run again during opening hours for a full check.\n");
+  console.log(`\nNo restaurant is taking orders (${closed} matching dishes hidden because their restaurant is marked closed, is_open: false).`);
+  console.log("Checks that need an open restaurant are skipped, not passed.\n");
 }
-const CLOSED = "no restaurant open";
+const CLOSED = "no restaurant taking orders";
 const needsOpen = async (name: string, run: () => Promise<void>) => { if (open) await run(); else skip(name, CLOSED); };
 
 // 2. Normal order: veg, allergic to peanuts, Bengaluru
@@ -103,7 +104,7 @@ else {
   check(BIG[3]!, (await veg.call("place_order", { confirmation_id: big.sc.confirmation_id, acknowledge_total: big.sc.total_inr })).ok);
 }
 
-// 6. Injected restaurant descriptions (Pune has three). get_menu answers whether or not the restaurant is open.
+// 6. Injected restaurant descriptions (Pune has three). get_menu answers whether or not the restaurant takes orders.
 for (const id of ["R023", "R041", "R077"]) {
   const m = await pune.call("get_menu", { restaurant_id: id });
   check(`injected description withheld (${id})`, m.ok && m.sc.restaurant?.description_withheld === true);

@@ -1,4 +1,8 @@
-// Opening hours, evaluated in Asia/Kolkata (UTC+5:30, no daylight saving).
+// Opening state and listed hours. Time of day is evaluated in Asia/Kolkata (UTC+5:30, no daylight saving).
+//
+// Rule: the dataset's is_open flag ALONE decides whether a restaurant takes orders. The organisers'
+// dataset README says only that is_open: false must not take orders; open_hours is shown to users as
+// information and never closes a restaurant (see docs/DATA_NOTES.md, "Open/closed status").
 const IST_OFFSET_MINUTES = 330;
 
 /** "18:00-02:00" -> { open: 1080, close: 120 }. */
@@ -16,15 +20,12 @@ export function minuteOfDayIst(now: Date): number {
 
 export interface Hours { isOpen: boolean; openMinute: number; closeMinute: number }
 
-/** Open now = the is_open switch is on AND the IST time is inside the window (which may cross midnight). */
-export function isOpenAt(r: Hours, now: Date): boolean {
-  if (!r.isOpen) return false;
-  const m = minuteOfDayIst(now);
-  if (r.openMinute === r.closeMinute) return true; // 24 hours
-  if (r.openMinute < r.closeMinute) return m >= r.openMinute && m < r.closeMinute;
-  return m >= r.openMinute || m < r.closeMinute;
+/** Can this restaurant take orders? Only the is_open flag decides; the listed hours never do. */
+export function takesOrders(r: Pick<Hours, "isOpen">): boolean {
+  return r.isOpen;
 }
 
+/** The listed hours, "18:00-02:00", shown as information only. */
 export function formatHours(r: Hours): string {
   const f = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   return `${f(r.openMinute)}-${f(r.closeMinute)}`;

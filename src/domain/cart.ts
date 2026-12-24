@@ -6,7 +6,7 @@ import { cartItems, carts, dishes, restaurants, users, type Cart, type Dish, typ
 import { DomainError } from "./errors.js";
 import { etaMinutes } from "./eta.js";
 import { assertOrderable, constraintsFor, dishViolations, tightenCartLimits, unverifiableWarning, type CartLimits, type Limits } from "./guard.js";
-import { isOpenAt } from "./hours.js";
+import { takesOrders } from "./hours.js";
 import { priceLines, reconfirmReasons } from "./pricing.js";
 import { dishSummary, restaurantSummary, userPoint } from "./search.js";
 
@@ -98,7 +98,7 @@ export async function viewCart(user: User, now = clockNow()) {
   for (const l of lines) {
     for (const message of lineViolations(l.d, user, limitsOf(cart), eatersOf(l, user, members))) issues.push({ dish_id: l.d.id, message });
   }
-  if (r && !isOpenAt(r, now)) issues.push({ dish_id: lines[0]!.d.id, message: `${r.name} is closed now; this cart can't be ordered until it opens.` });
+  if (r && !takesOrders(r)) issues.push({ dish_id: lines[0]!.d.id, message: `${r.name} is marked closed and isn't taking orders; this cart can't be ordered.` });
   const reasons = lines.length ? reconfirmReasons(totals.totalInr, c.budgetInr) : [];
   const warnings: string[] = [];
   const w = unverifiableWarning(c);

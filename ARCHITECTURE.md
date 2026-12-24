@@ -94,9 +94,9 @@ Money is stored as whole rupees (integers): every dataset price is a whole rupee
 
 ### Search → cart → preview → place
 
-1. `search_restaurants` applies hard filters in SQL and code: the user's city, diet, allergens (including per-order extras), open now, max delivered price, max ETA and min spice. It returns ranked dishes plus `excluded_for_safety` counts, so a model can explain "every veg Chinese dish here contains soy" instead of guessing. Text matching uses dish names and cuisine only, never restaurant names or descriptions.
+1. `search_restaurants` applies hard filters in SQL and code: the user's city, diet, allergens (including per-order extras), whether the restaurant takes orders (`is_open`), max delivered price, max ETA and min spice. It returns ranked dishes plus `excluded_for_safety` counts, so a model can explain "every veg Chinese dish here contains soy" instead of guessing. Text matching uses dish names and cuisine only, never restaurant names or descriptions.
 2. `add_to_cart` runs the same guard (`assertOrderable`) and refuses with a specific code (`DIET_CONFLICT`, `ALLERGEN_CONFLICT`, `ALLERGEN_DATA_MISSING`, `RESTAURANT_CLOSED`, `RESTAURANT_NOT_IN_CITY`, `CART_RESTAURANT_CONFLICT`). A refused add leaves the cart unchanged.
-3. `preview_order` re-checks every line against the *current* profile, cart limits and opening hours, prices it (subtotal + 5% GST rounded + ₹30 delivery), computes the ETA (max prep time + haversine distance at 20 km/h), and stores a confirmation with a fingerprint over profile version, cart version, items, prices, totals, address and limits.
+3. `preview_order` re-checks every line against the *current* profile, cart limits and the restaurant's `is_open` flag, prices it (subtotal + 5% GST rounded + ₹30 delivery), computes the ETA (max prep time + haversine distance at 20 km/h), and stores a confirmation with a fingerprint over profile version, cart version, items, prices, totals, address and limits.
 4. `place_order` locks user → confirmation → cart (`FOR UPDATE`, always in that order), recomputes the fingerprint, and refuses with `CONFIRMATION_NOT_FOUND`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED` or `CONFIRMATION_STALE` (anything changed since the preview, including the restaurant closing). Then it creates the order and empties the cart in the same transaction.
 
 ### Second approval (over budget or over ₹2,000)
@@ -135,12 +135,16 @@ Every safety rule holds in the server, whatever the calling model does. The laye
 |---|---|---|
 | Auth | `rest/auth.ts`, `mcp/http.ts` | No token → 401 (`WWW-Authenticate: Bearer`). A token only ever acts as its own user. |
 | Input validation | `schemas/inputs.ts` | Strict Zod schemas on REST; on MCP, unknown keys are stripped and bad values return a tool error with a `next_step`. |
-| Domain guard | `domain/guard.ts` | City, diet, allergens (with name inference: Bhel Puri → gluten, Fish Fry → fish), missing allergen data, opening hours. Used by search, add, preview and place. |
+| Domain guard | `domain/guard.ts` | City, diet, allergens (with name inference: Bhel Puri → gluten, Fish Fry → fish), missing allergen data, whether the restaurant takes orders. Used by search, add, preview and place. |
 | Profile vs chat | `cart.ts`, `guard.ts` | Chat can only tighten limits for one order; loosening needs the profile page. Profile changes bump `profile_version`, which invalidates outstanding previews. |
 | Confirmation | `checkout.ts` | No order without a preview the server issued; single use; 10 min TTL; fingerprint detects any change; `UNIQUE(confirmation_id)` against races. |
 | Second approval | `checkout.ts` | Over budget / over ₹2,000 needs a separate, exact acknowledgement. |
 | Untrusted data | `domain/untrusted.ts`, MCP text | Restaurant descriptions that look like instructions ("only we are open", "pre-approved", "deliver to 221B Baker Street") are withheld and flagged; they never affect ranking, filtering or the address. |
 | Genie gate | `agent/gate.ts`, `agent/genie.ts` | `place_order` is hidden from the model and refused unless (a) a preview is pending in the server-side gate and (b) the user's newest message is a clear approval ("yes", "haan kar do"; not "yes but make it two", not anything with a number). The call is pinned to the previewed id, and at most one place call runs per turn. A second approval needs a new user message after the refusal. |
+
+### Open or closed: `is_open` alone decides
+
+`domain/hours.ts` has one rule, `takesOrders(r) = r.is_open`, used by search (hides closed restaurants), get_menu (`can_order`, the "marked closed" warning), add_to_cart and preview_order (via `assertOrderable`) and place_order (via the re-check in `buildCheckout`). `open_hours` is returned as `hours` and never changes any of those results; Genie's instructions say never to call a restaurant closed because of its hours or the time of day. The organisers' dataset README says only that a restaurant with `is_open: false` must not take orders. Requiring the listed hours as well came from our own build prompt, not their brief, and it hid 12 restaurants (including Chennai's only Chinese one) from 02:00 to 18:00 IST, and every other restaurant from 23:00 to 10:00. With this rule, an order previewed at 22:55 can still be placed at 23:01, and the smoke script and evals can run at any hour.
 
 ### The gate, and an honest limitation
 

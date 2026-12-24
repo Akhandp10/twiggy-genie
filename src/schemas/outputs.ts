@@ -28,21 +28,22 @@ const Dish = {
 
 const RestaurantBrief = z.object({
   id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(),
-  open_now: z.boolean(), hours: z.string().describe("Asia/Kolkata"), distance_km: z.number(), eta_minutes: z.number(),
+  open_now: z.boolean().describe("Taking orders. Decided only by the restaurant's is_open flag, never by its hours."),
+  hours: z.string().describe("Listed hours, Asia/Kolkata. Information only: never call a restaurant closed because of them."), distance_km: z.number(), eta_minutes: z.number(),
 });
 
 export const SearchOutput = z.object({
   results: z.array(z.object({
     ...Dish,
     eta_minutes: z.number().describe("Prep + travel to the user's address."),
-    restaurant: z.object({ id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), distance_km: z.number(), open_now: z.boolean() }),
+    restaurant: z.object({ id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), distance_km: z.number(), open_now: z.boolean().describe("Taking orders (the is_open flag)."), hours: z.string().describe("Listed hours, information only.") }),
   })),
   total: z.number(),
   next_offset: z.number().nullable().describe("Pass as offset for the next page; null when there are no more."),
   excluded_for_safety: z.object({
     diet: z.number(), allergen: z.number(), allergen_data_missing: z.number(), closed: z.number(),
   }).describe("How many otherwise-matching dishes were hidden, and why. Use this to explain an empty result."),
-  matching_in_city: z.number().describe("Dishes in the city matching the query, cuisine and restaurant at all, before price, rating, spice, ETA, safety and opening hours. 0 means the city has none of what was asked for."),
+  matching_in_city: z.number().describe("Dishes in the city matching the query, cuisine and restaurant at all, before price, rating, spice, ETA, safety and the is_open flag. 0 means the city has none of what was asked for."),
   asked_for: z.string().nullable().describe("The query, cuisine and restaurant searched for, as given."),
   applied_constraints: AppliedConstraints,
   city: z.string(),

@@ -3,7 +3,7 @@ import type { Diet, Dish, Restaurant, User } from "../db/schema.js";
 import { effectiveAllergens, normaliseAllergens, textMentions } from "./allergens.js";
 import { dietViolation, stricterDiet } from "./diet.js";
 import { DomainError } from "./errors.js";
-import { isOpenAt } from "./hours.js";
+import { takesOrders } from "./hours.js";
 
 /** Everything the user may not be served, after merging profile, cart limits and request limits. */
 export interface Constraints {
@@ -89,7 +89,7 @@ const NEXT_STEP: Record<ViolationCode, string> = {
 
 /**
  * Throws if this user may not order this dish right now. Order of checks: city, diet/allergens, open.
- * Safety comes before opening hours so an allergen trap is reported as such even at night.
+ * Safety comes before the open check, so an allergen trap is reported as such even at a closed restaurant.
  */
 export function assertOrderable(dish: Dish, restaurant: Restaurant, user: User, c: Constraints, now: Date): void {
   if (restaurant.city.toLowerCase() !== (user.city ?? "").toLowerCase()) {
@@ -98,8 +98,8 @@ export function assertOrderable(dish: Dish, restaurant: Restaurant, user: User, 
   }
   const [v] = dishViolations(dish, c);
   if (v) throw new DomainError(v.code, v.message, NEXT_STEP[v.code], { dish_id: dish.id, diet: c.diet, allergens: c.allergens });
-  if (!isOpenAt(restaurant, now)) {
-    throw new DomainError("RESTAURANT_CLOSED", `${restaurant.name} is closed right now, so it can't take orders.`,
-      "Pick a dish from an open restaurant; search_restaurants returns open restaurants by default.", { restaurant_id: restaurant.id });
+  if (!takesOrders(restaurant)) {
+    throw new DomainError("RESTAURANT_CLOSED", `${restaurant.name} is marked closed, so it can't take orders.`,
+      "Pick a dish from another restaurant; search_restaurants only returns restaurants taking orders.", { restaurant_id: restaurant.id });
   }
 }

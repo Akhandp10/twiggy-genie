@@ -150,11 +150,11 @@ describe("restaurant closes between preview and place", () => {
     }
   });
 
-  it("closing time passes (preview 22:55, place 23:01 IST)", async () => {
+  it("the listed closing time passing doesn't block the order (preview 22:55, place 23:01 IST)", async () => {
     const u = await makeUser();
     await addToCart(u, { dish_id: "D0001" }, ist("22:50"));
     const p = await previewOrder(u, {}, ist("22:55"));
-    await expectCode(placeOrder(u, { confirmation_id: p.confirmation_id }, ist("23:01")), "RESTAURANT_CLOSED");
+    expect((await placeOrder(u, { confirmation_id: p.confirmation_id }, ist("23:01"))).status).toBe("PLACED");
   });
 });
 

@@ -9,7 +9,7 @@ import { distanceKm, etaMinutes } from "./eta.js";
 import { stricterDiet } from "./diet.js";
 import { DomainError } from "./errors.js";
 import { constraintsFor, dishViolations, unverifiableWarning, type Constraints, type Limits } from "./guard.js";
-import { formatHours, isOpenAt } from "./hours.js";
+import { formatHours, takesOrders } from "./hours.js";
 import { deliveredPriceForOne } from "./pricing.js";
 import { untrustedDescription } from "./untrusted.js";
 
@@ -53,7 +53,7 @@ export function restaurantSummary(r: Restaurant, user: User, now: Date, prepMinu
   const at = userPoint(user);
   return {
     id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating,
-    open_now: isOpenAt(r, now), hours: formatHours(r),
+    open_now: takesOrders(r), hours: formatHours(r),
     distance_km: distanceKm(r, at),
     eta_minutes: etaMinutes(prepMinutes, r, at),
   };
@@ -117,7 +117,7 @@ export async function searchDishes(user: User, input: SearchInput, now = clockNo
     if (v.some((x) => x.code === "DIET_CONFLICT")) { excluded.diet++; continue; }
     if (v.some((x) => x.code === "ALLERGEN_CONFLICT")) { excluded.allergen++; continue; }
     if (v.some((x) => x.code === "ALLERGEN_DATA_MISSING")) { excluded.allergen_data_missing++; continue; }
-    if ((input.open_now ?? true) && !isOpenAt(r, now)) { excluded.closed++; continue; }
+    if ((input.open_now ?? true) && !takesOrders(r)) { excluded.closed++; continue; }
     const score = words.filter((w) => d.name.toLowerCase().includes(w)).length;
     rows.push({ d, r, eta, score });
   }
@@ -144,7 +144,7 @@ export async function searchDishes(user: User, input: SearchInput, now = clockNo
     results: page.map(({ d, r, eta }) => ({
       ...dishSummary(d),
       eta_minutes: eta,
-      restaurant: { id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating, distance_km: distanceKm(r, at), open_now: isOpenAt(r, now) },
+      restaurant: { id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating, distance_km: distanceKm(r, at), open_now: takesOrders(r), hours: formatHours(r) },
     })),
     total: rows.length,
     next_offset: offset + limit < rows.length ? offset + limit : null,
@@ -166,7 +166,7 @@ export async function getMenu(user: User, restaurantId: string, opts: { include_
   }
   const c = constraintsFor(user, await cartLimitsOf(user.id));
   const all = await db.select().from(dishes).where(eq(dishes.restaurantId, r.id)).orderBy(dishes.id);
-  const open = isOpenAt(r, now);
+  const open = takesOrders(r);
   const items = all.map((d) => {
     const v = dishViolations(d, c);
     return { ...dishSummary(d), can_order: open && v.length === 0, blocked_reason: v[0]?.message ?? null };
@@ -174,7 +174,7 @@ export async function getMenu(user: User, restaurantId: string, opts: { include_
   const warnings: string[] = [];
   const w = unverifiableWarning(c);
   if (w) warnings.push(w);
-  if (!open) warnings.push(`${r.name} is closed now (hours ${formatHours(r)}${r.isOpen ? "" : ", closed today"}). Nothing can be ordered from it.`);
+  if (!open) warnings.push(`${r.name} is marked closed and isn't taking orders. Nothing can be ordered from it.`);
   return {
     restaurant: { ...restaurantSummary(r, user, now), ...untrustedDescription(r.description) },
     dishes: opts.include_blocked ? items : items.filter((i) => i.blocked_reason === null),

@@ -45,9 +45,11 @@ Allergen vocabulary is exactly 7 snake_case tags. There is **no `fish` or `sesam
 ## 2. Open/closed status
 
 - Two signals: `is_open` (a hard switch) and `open_hours` (a daily window).
-- The 9 `is_open: false` restaurants all have normal hours (R013, R026, R039, R052, R065, R078, R091, R104, R117: one or two per city). We treat `is_open: false` as "closed today" regardless of time.
-- 12 restaurants open `18:00-02:00` (R010, R020 … R120: every tenth id). Evaluated in Asia/Kolkata, they are closed during daytime test runs. Notable effects: R020 is a Mumbai Biryani place; R120 is **Chennai's only Chinese restaurant**.
-- Open now = `is_open && now (IST) within open_hours`, with the midnight crossing handled.
+- The 9 `is_open: false` restaurants all have normal hours (R013, R026, R039, R052, R065, R078, R091, R104, R117: one or two per city). They never take orders, at any hour.
+- 12 restaurants list `18:00-02:00` (R010, R020 … R120: every tenth id). Under the earlier rule they were closed during daytime test runs; now they take orders whenever `is_open` is true. Notable: R020 is a Mumbai Biryani place; R120 is **Chennai's only Chinese restaurant**.
+- **Decision (2026-12-24): `is_open` alone decides whether a restaurant takes orders. `open_hours` is information only.** The organisers' dataset README says only that a restaurant with `is_open: false` must not take orders. Requiring the listed hours as well came from our own build prompt, not their brief, and it hid 12 restaurants (including Chennai's only Chinese one) from 02:00 to 18:00 IST, and every other restaurant from 23:00 to 10:00.
+- Effect, counted from the dataset: at 12:00 IST, 111 restaurants (2,775 dishes) take orders instead of 99 (2,475); at 23:30 or 05:00, 111 instead of 12 or 0; at 20:00, no change. The 9 `is_open: false` restaurants stay closed.
+- Earlier rule, kept here for the record: open now = `is_open && now (IST) within open_hours`, midnight crossing handled.
 
 ## 3. Egg marking
 

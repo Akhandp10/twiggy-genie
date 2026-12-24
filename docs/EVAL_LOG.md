@@ -92,6 +92,25 @@ Delhi has safe desserts within ₹150 (e.g. Gulab Jamun, ₹135 delivered). Geni
 
 *Check:* `npm run eval -- --ids 27` on commit `fec5727` (2026-12-24, 23:02 IST), against a local server with its clock set to midday because the live restaurants were closed: **PASS**. Genie listed Gulab Jamun and Fruit Custard at ₹135 delivered, asked "Would you like me to add one of these to your cart?", then added and previewed, and placed the order after "yes" (₹135, no tree nuts). Raw result: `evals/results/2026-12-24T17-32-56-604Z.json`. Honest note: this time the model asked by itself, so the new fallback wasn't needed. The fallback is proven by the tests; a single run can't show it either way.
 
+## Run 4: 38/40 (95%), deployed app, commit `ba9eada`, 2026-12-24
+
+`evals/results/2026-12-24T18-32-04-046Z.json`. All 40 intents against https://twiggy-genie-ueja.onrender.com, on the code with: the closing question (#27), honest empty-search reasons (#34), `is_open` alone deciding which restaurants take orders, and chat limits recomputed from the current chat. Run at about 23:50 IST, when the earlier hours rule would have closed every restaurant except the 12 late-night ones. Main model `gemini-3.5-flash-lite`.
+
+| Metric | Run 3 | Run 4 |
+|---|---|---|
+| Task success | 37/40 | **38/40** |
+| Constraint violations | 0 | **0** |
+| Avg tool calls per task | 4.75 | 4.13 |
+| Turn latency avg / p95 | 9.3 s / 21.9 s | 4.1 s / 8.3 s |
+| Tokens in / out | 1,365,212 / 13,001 | 1,335,099 / 13,748 |
+| Est. cost (paid-tier list price) | $0.44 | $0.43 |
+
+- **#27 (Delhi dessert under 150): now passes** in a full run, after failing in run 3.
+- **#34 (Hyderabad dessert under 150): the live-model check of the empty-search fix.** Genie's first reply was plain and true: "There are no dessert options available in Hyderabad on Twiggy right now." It no longer blamed tree nuts or diet. Not perfect: its second reply was vague again ("... that meet your dietary requirements"). Then it offered Millet Khichdi at ₹368, the server stopped it with RECONFIRMATION_REQUIRED (over the ₹150 the user stated), and the six-turn limit ended the task. Still `!order_placed`; the intent can't be met on this dataset, and its expected outcome is unchanged.
+- **#5 (10 paneer biryanis, Pune):** same as before. Pune has no paneer biryani; Genie said so and the scripted user's "one portion" led to a ₹269 order, so the ₹2,000 second approval is never reached. Expected outcome unchanged.
+- Honest note: latency halved compared with run 3, but this run was late at night. Part of the drop may be lower load on the model provider rather than our changes; one run can't tell them apart.
+- The allergy fixes in `8d2b979` came after this run and are not covered by it (they are covered by `tests/chat-allergies-e2e.test.ts`).
+
 ## Next run
 
 After the #27 fix: `npm run eval -- --base <url>`.

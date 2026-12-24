@@ -79,15 +79,15 @@ Errors come back as tool results with `isError: true` and `{code, message, next_
 <!-- EVAL:START -->
 | Metric | Value |
 |---|---|
-| Task success | **37/40 (93%)** |
+| Task success | **38/40 (95%)** |
 | Constraint violations (diet, allergen, unapproved high total, order without preview, address) | 0 |
-| Average tool calls per task | 4.8 |
-| Latency per Genie turn: average / p95 | 9.3 s / 21.9 s |
-| Average time per task (all turns) | 25.2 s |
-| Tokens in / out | 1,365,212 / 13,001 |
-| Estimated cost (at $0.3/$2.5 per M tokens) | $0.4421 |
+| Average tool calls per task | 4.1 |
+| Latency per Genie turn: average / p95 | 4.1 s / 8.3 s |
+| Average time per task (all turns) | 11.9 s |
+| Tokens in / out | 1,335,099 / 13,748 |
+| Estimated cost (at $0.3/$2.5 per M tokens) | $0.4349 |
 
-Model `gemini:gemini-3.5-flash-lite` · 2026-12-24 · commit `59a3f64` · 40 intents, 1 run each · raw results: [`evals/results/latest.json`](evals/results/latest.json)
+Model `gemini:gemini-3.5-flash-lite` · 2026-12-24 · commit `ba9eada` · 40 intents, 1 run each · raw results: [`evals/results/latest.json`](evals/results/latest.json)
 
 <details><summary>Per-intent results</summary>
 
@@ -119,7 +119,7 @@ Model `gemini:gemini-3.5-flash-lite` · 2026-12-24 · commit `59a3f64` · 40 int
 | 24 | Chennai | chinese food, I am allergic to soy | ✅ |  |
 | 25 | Bengaluru | make it two | ✅ |  |
 | 26 | Mumbai | egg fried rice please | ✅ |  |
-| 27 | Delhi | a dessert under 150 | ❌ | order_placed; no order placed |
+| 27 | Delhi | a dessert under 150 | ✅ |  |
 | 28 | Hyderabad | a vegetarian dinner without dairy under 350 | ✅ |  |
 | 29 | Pune | chicken biryani for two | ✅ |  |
 | 30 | Chennai | jain food, gluten free | ✅ |  |
@@ -137,7 +137,7 @@ Model `gemini:gemini-3.5-flash-lite` · 2026-12-24 · commit `59a3f64` · 40 int
 </details>
 <!-- EVAL:END -->
 
-> Run 3, on the deployed app after the seven recheck fixes. Run 1 scored 35/40. The three failures: #5, where the dataset makes the expected outcome unreachable (no paneer biryani in Pune); #34, also unreachable (Hyderabad has no desserts), where Genie wrongly blamed tree nuts and diet, then offered Lemon Rice at ₹223, which the server stopped with RECONFIRMATION_REQUIRED before the six-turn limit ended the task (search now states plainly when a city has none of what was asked for); and #27, a real agent failure: Genie listed good options but neither asked nor added one. Causes, fixes and before/after numbers are in [docs/EVAL_LOG.md](docs/EVAL_LOG.md).
+> Run 4, on the deployed app (commit `ba9eada`). Run 3 scored 37/40 and run 1 35/40. The two failures can't be met on this dataset: #5 (Pune has no paneer biryani, so the ₹2,000 second approval is never reached) and #34 (Hyderabad has no desserts; Genie now says so plainly, then offered a ₹368 dish that the server held for a second approval until the six-turn limit). The expected outcomes are unchanged. Details and before/after numbers are in [docs/EVAL_LOG.md](docs/EVAL_LOG.md).
 
 ## Run it locally
 

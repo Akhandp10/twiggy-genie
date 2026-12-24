@@ -50,6 +50,8 @@ const CASES: [string, string[], string[]][] = [
   ["I'm not allergic to dairy, only to soy", [FX.soyDish], [FX.dairyDish]],
   ["I am allergic to nuts and my daughter is allergic to milk", [FX.nutDish, FX.peanutDish, FX.dairyDish], [FX.soyDish]],
   ["my son is allergic to peanuts", [FX.peanutDish], [FX.soyDish]],
+  ["no onions, peanuts or eggs", [FX.peanutDish, FX.eggDish], [FX.soyDish]],
+  ["I can't eat onions or dairy", [FX.dairyDish], [FX.soyDish]],
 ];
 
 describe("allergies stated in chat, end to end (scripted model and + Add)", () => {

@@ -161,20 +161,35 @@ function allergensIn(phrase: string, strong: boolean): string[] {
 }
 // Words that show a phrase is an instruction or filler, not an allergen ("keep it", "find me", "some more").
 const NOT_ALLERGEN_WORDS = new Set(["keep", "it", "to", "get", "give", "show", "find", "want", "can", "you", "add", "order", "make", "me", "some", "just",
-  "also", "only", "please", "now", "today", "dish", "dishes", "more", "something", "anything", "the", "a", "an", "is", "are", "be", "my", "your", "of"]);
+  "also", "only", "please", "now", "today", "dish", "dishes", "more", "something", "anything", "the", "a", "an", "is", "are", "be", "my", "your", "of",
+  "have", "has", "had", "us", "we", "i", "no", "none", "any", "not"]); // "I have no allergies", "none of us have allergies"
 const okCustom = (c: string) => !NOT_AN_ALLERGEN.has(c) && c.split(" ").length <= 2 && c.length >= 3
   && !c.split(" ").some((w) => NOT_ALLERGEN_WORDS.has(w));
 
+// "no thanks, just paneer", "no problem": the "no" isn't about food at all.
+const NOT_ABOUT_FOOD = new Set(["thanks", "thank", "problem", "problems", "worries", "rush", "hurry", "need", "way", "issue", "issues", "more", "idea", "clue", "worry"]);
+const tagsOf = (item: string) => normaliseAllergens([item]).tags;
+
 /**
- * Every item of a list ("peanuts, eggs and soy"), stopping at the first item that isn't an allergen, so
- * "allergic to peanuts, can you find something spicy" gives peanut, and "no thanks, just paneer" nothing.
+ * Every allergen in a list.
+ * - Avoid-lists ("no onions, peanuts or eggs", "I can't eat onions or dairy") skip foods that aren't allergens
+ *   and keep reading; only exact allergen words count, so "no thanks, just paneer" adds nothing.
+ * - Allergy lists ("allergic to sesame, mustard and milk") keep unknown single words as custom allergens, but
+ *   stop at anything else: "allergic to eggs, paneer biryani please" gives egg, not "paneer biryani".
  */
 function listAllergens(phrase: string, strong: boolean): string[] {
+  const items = phrase.split(ITEM_SEP).map((x) => x.trim().replace(/^(?:no|not|without|avoid|any)\s+/, "")).filter(Boolean);
+  if (!strong) {
+    if (NOT_ABOUT_FOOD.has(items[0]?.split(" ")[0] ?? "")) return [];
+    return [...new Set(items.flatMap(tagsOf))];
+  }
   const out: string[] = [];
-  for (const item of phrase.split(ITEM_SEP).map((x) => x.trim()).filter(Boolean)) {
-    const found = allergensIn(item, strong);
-    if (!found.length) break;
-    out.push(...found);
+  for (const [k, item] of items.entries()) {
+    const tags = tagsOf(item);
+    if (tags.length) { out.push(...tags); continue; }
+    if (k === 0) { const first = allergensIn(item, true); if (!first.length) break; out.push(...first); continue; }
+    if (!item.includes(" ") && okCustom(item)) { out.push(item); continue; } // "sesame, mustard"
+    break; // "paneer biryani please": the list ended
   }
   return out;
 }

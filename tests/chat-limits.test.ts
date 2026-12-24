@@ -170,3 +170,23 @@ describe("recheck of ba9eada: allergy lists, other people, long chats, more veg 
 
   it.each(["veg biryani please", "veg momos please", "vegetarian pizza please"])("4. still no diet from %j", (text) => expect(statedDiet(text)).toBeUndefined());
 });
+
+describe("list parsing: unknown foods in avoid-lists, 'no allergies', dishes after an allergy", () => {
+  it.each([
+    ["no onions, peanuts or eggs", ["egg", "peanut"]],
+    ["without onion, garlic or peanuts", ["peanut"]],
+    ["no onion garlic or nuts", ["peanut", "tree_nut"]],
+    ["I can't eat onions or dairy", ["dairy"]],
+    ["please avoid mushrooms, nuts", ["peanut", "tree_nut"]],
+    ["no mushrooms and no peanuts", ["peanut"]],
+    ["no spicy, no peanuts", ["peanut"]],
+  ])("1. avoid-lists skip unknown foods and keep reading: %j -> %j", (text, tags) => expect(statedAllergens(text)).toEqual(tags));
+
+  it.each(["no thanks, just paneer", "no, get me the egg curry", "I have no allergies", "none of us have allergies"])(
+    "1-2. adds nothing: %j", (text) => expect(statedAllergens(text)).toEqual([]));
+
+  it("3. a dish after an allergy list is not an allergen; a real list keeps every item", () => {
+    expect(statedAllergens("I'm allergic to eggs, paneer biryani please")).toEqual(["egg"]);
+    expect(statedAllergens("allergic to sesame, mustard and milk")).toEqual(["dairy", "mustard", "sesame"]);
+  });
+});

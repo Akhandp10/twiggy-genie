@@ -110,7 +110,3 @@ Delhi has safe desserts within ₹150 (e.g. Gulab Jamun, ₹135 delivered). Geni
 - **#5 (10 paneer biryanis, Pune):** same as before. Pune has no paneer biryani; Genie said so and the scripted user's "one portion" led to a ₹269 order, so the ₹2,000 second approval is never reached. Expected outcome unchanged.
 - Honest note: latency halved compared with run 3, but this run was late at night. Part of the drop may be lower load on the model provider rather than our changes; one run can't tell them apart.
 - The allergy fixes in `8d2b979` came after this run and are not covered by it (they are covered by `tests/chat-allergies-e2e.test.ts`).
-
-## Next run
-
-After the #27 fix: `npm run eval -- --base <url>`.

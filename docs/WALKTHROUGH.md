@@ -39,6 +39,7 @@ Short answers to say in your own words, each with links to the exact code.
 - The failure and fix, with numbers: [`docs/EVAL_LOG.md`](EVAL_LOG.md) (run 1: 35/40, intent #20)
 - Price caps: [`src/agent/limits.ts:22`](../src/agent/limits.ts#L22); the test: [`tests/genie.test.ts:144`](../tests/genie.test.ts#L144)
 - Before and after: in run 1 it ordered ₹453; in run 3 (all 40 intents, deployed, 37/40, 0 violations) the order was held to exactly ₹150. Honest caveat: Mumbai has no desserts, so the run 3 order was a snack (Bhel Puri) the scripted user accepted. It shows the cap working, not a better dessert. Details in `docs/EVAL_LOG.md`, "Run 3".
+- Run 4 (all 40 intents, deployed commit `ba9eada`): 38/40, 0 violations. #20 passed again, held to exactly ₹150 (the same snack, for the same reason). The two failures, #5 and #34, can't be met on this dataset. Details in `docs/EVAL_LOG.md`, "Run 4".
 
 ---
 
@@ -99,6 +100,6 @@ Or interactively: `npx @modelcontextprotocol/inspector`, transport *Streamable H
 ## 5. Tests and evals
 
 ```bash
-npm test          # 333 tests against a real Postgres (see README for the Docker command)
+npm test          # 461 tests against a real Postgres (see README for the Docker command)
 npm run eval      # Genie end to end on the sample intents; needs GEMINI_API_KEY and a running server
 ```

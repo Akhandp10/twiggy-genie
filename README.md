@@ -157,7 +157,7 @@ npm run dev                     # migrates, seeds on first run, serves http://lo
 
 | Command | |
 |---|---|
-| `npm test` | 250 tests against a real Postgres test database (wiped on each run) |
+| `npm test` | 333 tests against a real Postgres test database (wiped on each run) |
 | `npm run typecheck` | server and web |
 | `npm run eval -- --limit 25` | the Genie eval (server must be running; `--base <url>` for a deployed one) |
 | `npm run eval:report` | writes the eval table above from `evals/results/latest.json` |

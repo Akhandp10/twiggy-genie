@@ -1,4 +1,48 @@
-# Walkthrough: checking the guarantees yourself
+# Walkthrough
+
+## Three questions, answered out loud
+
+Short answers to say in your own words, each with links to the exact code.
+
+### 1. Why does the confirmation id live in code, not in the prompt?
+
+> "Because a model can be talked into anything, and the hidden tests can skip our model entirely. So the rule 'no order without a preview the user saw' can't be a sentence in a prompt. It has to be something the server checks.
+>
+> When you call `preview_order`, the server prices the cart and stores a confirmation row: a random id, the user, the total, and a fingerprint of everything you agreed to (items, prices, address, profile). `place_order` only accepts an id the server issued, for that same user. It must not be used yet, not expired (ten minutes), and its fingerprint must still match the cart. If you change one item after the preview, it's refused as stale. Two clicks at the same moment still give one order, because the row is locked and the column is unique.
+>
+> On top of that, our own agent, Genie, can't even see `place_order` unless the user's newest message is a clear yes to a pending preview. When it does call it, the server fills in the previewed id itself, so the model can't invent one."
+
+- The id is made and stored: [`src/domain/checkout.ts:59`](../src/domain/checkout.ts#L59) (`previewOrder`, random id on line 71), fingerprint on [line 36](../src/domain/checkout.ts#L36)
+- Every check in `placeOrder`: [`src/domain/checkout.ts:97`](../src/domain/checkout.ts#L97): not found (105), already used (110), expired (114), stale (119), second approval (147)
+- Unique column as the last line of defence: [`src/db/schema.ts:145`](../src/db/schema.ts#L145)
+- Genie's gate: [`src/agent/gate.ts:19`](../src/agent/gate.ts#L19). `place_order` is hidden unless allowed ([`src/agent/genie.ts:169`](../src/agent/genie.ts#L169)), pinned to the previewed id ([line 124](../src/agent/genie.ts#L124)), once per turn ([line 122](../src/agent/genie.ts#L122))
+- Tests: `tests/checkout.test.ts`, `tests/mcp.test.ts` ("fooled model"), `tests/genie.test.ts`
+
+### 2. How does the agent decide whether to ask or to act?
+
+> "The default is to act. If the request names a dish, a craving, a budget, a time or a meal, Genie searches straight away. It fills the gaps from the profile and says its assumption in one line, like 'assuming one portion'. It asks exactly one short question only when two sensible readings would give clearly different orders and nothing settles it: 'order food', 'the usual' with no past orders, 'make it two' with an empty cart. It never asks for something it already knows, like the diet or the address.
+>
+> The important part is that the risky decisions aren't left to the model:
+> - Whether a message counts as 'yes' is decided in code: the whole message must be approval words. 'Yes, but make it two' or 'yes and a coke' is an edit, not a yes.
+> - Limits the user states in chat, like 'veg only', 'allergic to peanuts' or 'under ₹150', are read in code and enforced on every cart change, even if the model forgets them."
+
+- The ask-or-act rules the model gets: [`src/agent/policy.ts:5`](../src/agent/policy.ts#L5)
+- What counts as "yes": [`src/agent/approval.ts:27`](../src/agent/approval.ts#L27), tests in `tests/approval.test.ts`
+- Limits read from the chat: [`src/agent/limits.ts:82`](../src/agent/limits.ts#L82), saved on the cart at the start of a turn ([`src/agent/genie.ts:147`](../src/agent/genie.ts#L147)) and added to every tool call ([line 91](../src/agent/genie.ts#L91))
+
+### 3. One real eval failure, and what we changed
+
+> "In our first full eval run, Genie scored 35 out of 40. One real failure was 'a dessert under 150' for a user in Mumbai who is allergic to tree nuts. Mumbai has no desserts in the data. After two 'go with your top suggestion' replies, Genie picked a ₹453 chaat and dropped the ₹150 limit completely. The prompt already told it to pass the budget along. It just didn't.
+>
+> So we stopped trusting the prompt for that. Now code reads price caps from the user's own messages ('under 150', '300 se kam', '₹1,000 tak'). Genie attaches the cap to every cart change as this order's budget. Anything above it now needs the server's second approval, of the exact amount, in a new message. We added a test where the model 'forgets' the limit, and the order is still held back. Later the same idea grew to cover diets and allergies stated in chat, and we fixed false caps like 'within 100 minutes'."
+
+- The failure and fix, with numbers: [`docs/EVAL_LOG.md`](EVAL_LOG.md) (run 1: 35/40, intent #20)
+- Price caps: [`src/agent/limits.ts:22`](../src/agent/limits.ts#L22); the test: [`tests/genie.test.ts:144`](../tests/genie.test.ts#L144)
+- Honest note: run 2 stopped at 19/40 (all passed) when the free daily AI quota ran out, before it reached #20. So #20's fix is proven by the test, not yet by a full eval rerun. A failure we *did* see fixed in an eval run is #18 ("make it two" with an empty cart): it failed in run 1 and passed in run 2, after the prompt change to end questions with "?" and to name only dishes a tool returned.
+
+---
+
+# Checking the guarantees yourself
 
 Every step below works against a local server (`npm run dev`, base `http://localhost:3000`) or the deployed one. Replace `$BASE`.
 
@@ -55,6 +99,6 @@ Or interactively: `npx @modelcontextprotocol/inspector`, transport *Streamable H
 ## 5. Tests and evals
 
 ```bash
-npm test          # 250 tests against a real Postgres (see README for the Docker command)
+npm test          # 333 tests against a real Postgres (see README for the Docker command)
 npm run eval      # Genie end to end on the sample intents; needs GEMINI_API_KEY and a running server
 ```

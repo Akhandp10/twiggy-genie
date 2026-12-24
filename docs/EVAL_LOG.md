@@ -60,6 +60,31 @@ What changed because of this:
 - **Null arguments**: trying Groq showed that OpenAI-style models send `null` for optional fields, which Groq rejects. Genie now accepts nulls and drops them before calling MCP.
 - Groq's free tier on this key allows only about 100 requests per window, with a reset that keeps moving later (it looks daily), and 8,000 tokens per minute. That's fine as a fallback, too small for a 40-intent run.
 
+## Run 3: 37/40 (92.5%), deployed app, commit `59a3f64`, 2026-12-24
+
+`evals/results/2026-12-24T16-47-23-017Z.json`. All 40 intents against https://twiggy-genie-ueja.onrender.com, on the code with the seven recheck fixes (MCP errors in `_meta`, database-drop handling, allergen splitting, strict approval, chat limits in code, price-cap units, rate limits). Main model `gemini-3.5-flash-lite` (fallbacks available).
+
+| Metric | Run 1 | Run 3 |
+|---|---|---|
+| Task success | 35/40 | **37/40** |
+| Constraint violations | 1 (harness artifact) | **0** |
+| Avg tool calls per task | 4.55 | 4.75 |
+| Turn latency avg / p95 | 8.0 s / 51.0 s | 9.3 s / 21.9 s |
+| Tokens in / out | 1,159,942 / 12,903 | 1,365,212 / 13,001 |
+| Est. cost (paid-tier list price) | $0.38 | $0.44 |
+
+### What changed since run 1, intent by intent
+
+- **#20 "a dessert under 150" (Mumbai, tree nuts): the price cap held.** Run 1 ordered a ₹453 chaat. Run 3 ordered for exactly ₹150, after saying twice that no dessert fits. Honest caveat: the order is Bhel Puri, a snack, not a dessert. Mumbai has no desserts, and after two "go with your top suggestion" replies Genie offered a snack, which the scripted user accepted. The judge checks price and allergens, not the dish type. So this shows the code-enforced cap working, not a better dessert pick.
+- **#7 and #18** passed again (as in the partial run 2).
+- **#5 and #34** fail for the same reasons as run 1: the dataset makes the expected outcomes unreachable (Pune has no paneer biryani; Hyderabad has no desserts). The expected outcomes are unchanged.
+
+### New failure: #27 "a dessert under 150" (Delhi, tree nuts): no order placed. A real agent failure.
+
+Delhi has safe desserts within ₹150 (e.g. Gulab Jamun, ₹135 delivered). Genie searched and listed three good options with prices and ETAs, but ended without asking anything and without adding one: its reply had no question. The scripted user only answers questions and previews, so the task ended with no order. The policy says to act (or ask exactly one question) but the model did neither.
+
+*Not fixed yet.* Possible fix, to agree first: when a reply lists options and ends without a question, a tool call or a preview, Genie adds a closing question ("Which one should I add?"); or the policy requires options to end with that question. Either way, check that #27 passes without changing the judge.
+
 ## Next run
 
-Re-run all 40 intents on the production model once its daily quota resets: `npm run eval -- --base <url>`. Evals no longer endanger the live app, because it falls back to other models.
+After the #27 fix: `npm run eval -- --base <url>`.

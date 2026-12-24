@@ -38,7 +38,7 @@ Short answers to say in your own words, each with links to the exact code.
 
 - The failure and fix, with numbers: [`docs/EVAL_LOG.md`](EVAL_LOG.md) (run 1: 35/40, intent #20)
 - Price caps: [`src/agent/limits.ts:22`](../src/agent/limits.ts#L22); the test: [`tests/genie.test.ts:144`](../tests/genie.test.ts#L144)
-- Honest note: run 2 stopped at 19/40 (all passed) when the free daily AI quota ran out, before it reached #20. So #20's fix is proven by the test, not yet by a full eval rerun. A failure we *did* see fixed in an eval run is #18 ("make it two" with an empty cart): it failed in run 1 and passed in run 2, after the prompt change to end questions with "?" and to name only dishes a tool returned.
+- Before and after: in run 1 it ordered ₹453; in run 3 (all 40 intents, deployed, 37/40, 0 violations) the order was held to exactly ₹150. Honest caveat: Mumbai has no desserts, so the run 3 order was a snack (Bhel Puri) the scripted user accepted. It shows the cap working, not a better dessert. Details in `docs/EVAL_LOG.md`, "Run 3".
 
 ---
 

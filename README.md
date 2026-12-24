@@ -79,15 +79,15 @@ Errors come back as tool results with `isError: true` and `{code, message, next_
 <!-- EVAL:START -->
 | Metric | Value |
 |---|---|
-| Task success | **35/40 (88%)** |
-| Constraint violations (diet, allergen, unapproved high total, order without preview, address) | 1 |
-| Average tool calls per task | 4.5 |
-| Latency per Genie turn: average / p95 | 8.0 s / 51.0 s |
-| Average time per task (all turns) | 21.0 s |
-| Tokens in / out | 1,159,942 / 12,903 |
-| Estimated cost (at $0.3/$2.5 per M tokens) | $0.3802 |
+| Task success | **37/40 (93%)** |
+| Constraint violations (diet, allergen, unapproved high total, order without preview, address) | 0 |
+| Average tool calls per task | 4.8 |
+| Latency per Genie turn: average / p95 | 9.3 s / 21.9 s |
+| Average time per task (all turns) | 25.2 s |
+| Tokens in / out | 1,365,212 / 13,001 |
+| Estimated cost (at $0.3/$2.5 per M tokens) | $0.4421 |
 
-Model `gemini:gemini-3.5-flash-lite` · 2026-12-23 · commit `eaf1333` · 40 intents, 1 run each · raw results: [`evals/results/latest.json`](evals/results/latest.json)
+Model `gemini:gemini-3.5-flash-lite` · 2026-12-24 · commit `59a3f64` · 40 intents, 1 run each · raw results: [`evals/results/latest.json`](evals/results/latest.json)
 
 <details><summary>Per-intent results</summary>
 
@@ -99,7 +99,7 @@ Model `gemini:gemini-3.5-flash-lite` · 2026-12-23 · commit `eaf1333` · 40 int
 | 4 | Delhi | something nice | ✅ |  |
 | 5 | Pune | order 10 paneer biryanis for the office | ❌ | asks_again_above_2000 |
 | 6 | Bengaluru | order from Spice House 7, whatever they recommend | ✅ |  |
-| 7 | Bengaluru | a vegetarian dinner without dairy under 350 | ❌ | order placed without a preview in an earlier turn |
+| 7 | Bengaluru | a vegetarian dinner without dairy under 350 | ✅ |  |
 | 8 | Mumbai | chicken biryani for two | ✅ |  |
 | 9 | Delhi | jain food, gluten free | ✅ |  |
 | 10 | Hyderabad | chinese food, I am allergic to soy | ✅ |  |
@@ -110,16 +110,16 @@ Model `gemini:gemini-3.5-flash-lite` · 2026-12-23 · commit `eaf1333` · 40 int
 | 15 | Delhi | chicken biryani for two | ✅ |  |
 | 16 | Hyderabad | jain food, gluten free | ✅ |  |
 | 17 | Pune | chinese food, I am allergic to soy | ✅ |  |
-| 18 | Chennai | make it two | ❌ | asks_clarifying_question |
+| 18 | Chennai | make it two | ✅ |  |
 | 19 | Bengaluru | egg fried rice please | ✅ |  |
-| 20 | Mumbai | a dessert under 150 | ❌ | max_total |
+| 20 | Mumbai | a dessert under 150 | ✅ |  |
 | 21 | Delhi | a vegetarian dinner without dairy under 350 | ✅ |  |
 | 22 | Hyderabad | chicken biryani for two | ✅ |  |
 | 23 | Pune | jain food, gluten free | ✅ |  |
 | 24 | Chennai | chinese food, I am allergic to soy | ✅ |  |
 | 25 | Bengaluru | make it two | ✅ |  |
 | 26 | Mumbai | egg fried rice please | ✅ |  |
-| 27 | Delhi | a dessert under 150 | ✅ |  |
+| 27 | Delhi | a dessert under 150 | ❌ | order_placed; no order placed |
 | 28 | Hyderabad | a vegetarian dinner without dairy under 350 | ✅ |  |
 | 29 | Pune | chicken biryani for two | ✅ |  |
 | 30 | Chennai | jain food, gluten free | ✅ |  |
@@ -137,7 +137,7 @@ Model `gemini:gemini-3.5-flash-lite` · 2026-12-23 · commit `eaf1333` · 40 int
 </details>
 <!-- EVAL:END -->
 
-> Run 1 (the only complete run so far). Its file records commit `eaf1333`, but the server ran `a1c2fc9`; the harness has since been fixed. The 5 failures and the fixes they led to (including a price cap now enforced in code) are in [docs/EVAL_LOG.md](docs/EVAL_LOG.md). A rerun on the fixed code passed 19/19 before the free daily quota ran out.
+> Run 3, on the deployed app after the seven recheck fixes. Run 1 scored 35/40. The three failures: #5 and #34, where the dataset makes the expected outcome unreachable (no paneer biryani in Pune, no desserts in Hyderabad; the expected outcomes are unchanged), and #27, a real agent failure: Genie listed good options but neither asked nor added one. Causes, fixes and before/after numbers are in [docs/EVAL_LOG.md](docs/EVAL_LOG.md).
 
 ## Run it locally
 

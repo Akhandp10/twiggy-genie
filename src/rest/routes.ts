@@ -101,12 +101,20 @@ api.get("/orders/:id/events", requireUser, async (req, res) => {
   const done = () => ["DELIVERED", "CANCELLED"].includes(order.status);
   const onStatus = async (e: { orderId: string; userId: string }) => {
     if (e.orderId !== order.order_id || e.userId !== userId) return;
-    order = await orderView(userId, id);
+    try {
+      order = await orderView(userId, id);
+    } catch (err) {
+      // An EventEmitter listener's rejection is unhandled and would crash the process. End the stream
+      // instead: the browser sees it end early and falls back to polling GET /api/orders/:id.
+      console.error("live tracking update failed; closing the stream:", (err as Error).message);
+      return close();
+    }
     send(order);
     if (done()) close();
   };
   const ping = setInterval(() => res.write(": ping\n\n"), 25_000); // keeps proxies from closing idle streams
-  const close = () => { clearInterval(ping); orderEvents.off("status", onStatus); res.end(); };
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; clearInterval(ping); orderEvents.off("status", onStatus); res.end(); };
   if (done()) return close();
   orderEvents.on("status", onStatus);
   req.on("close", close);

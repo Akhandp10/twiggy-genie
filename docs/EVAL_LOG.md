@@ -83,7 +83,9 @@ What changed because of this:
 
 Delhi has safe desserts within ₹150 (e.g. Gulab Jamun, ₹135 delivered). Genie searched and listed three good options with prices and ETAs, but ended without asking anything and without adding one: its reply had no question. The scripted user only answers questions and previews, so the task ended with no order. The policy says to act (or ask exactly one question) but the model did neither.
 
-*Fix (in code):* every reply must act or ask. If Genie found dishes in a turn but its final text neither asks anything nor follows a cart change or preview, `ensureNextStep` in `src/agent/genie.ts` adds the closing question "Which of these should I add to your cart?". Tests in `tests/genie.test.ts` cover the #27 shape, and check that no question is added when Genie already asked or acted. The judge and expected outcomes are unchanged. Not yet confirmed by an eval run.
+*Fix (in code):* every reply must act or ask. If Genie found dishes in a turn but its final text neither asks anything nor follows a cart change or preview, `ensureNextStep` in `src/agent/genie.ts` adds the closing question "Which of these should I add to your cart?". Tests in `tests/genie.test.ts` cover the #27 shape, and check that no question is added when Genie already asked or acted. The judge and expected outcomes are unchanged.
+
+*Check:* `npm run eval -- --ids 27` on commit `fec5727` (2026-12-24, 23:02 IST), against a local server with its clock set to midday because the live restaurants were closed: **PASS**. Genie listed Gulab Jamun and Fruit Custard at ₹135 delivered, asked "Would you like me to add one of these to your cart?", then added and previewed, and placed the order after "yes" (₹135, no tree nuts). Raw result: `evals/results/2026-12-24T17-32-56-604Z.json`. Honest note: this time the model asked by itself, so the new fallback wasn't needed. The fallback is proven by the tests; a single run can't show it either way.
 
 ## Next run
 

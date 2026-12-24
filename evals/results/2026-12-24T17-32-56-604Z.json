@@ -1,0 +1,104 @@
+{
+  "summary": {
+    "date": "2026-12-24T17:32:56.604Z",
+    "commit": "fec5727",
+    "base_url": "http://localhost:3001",
+    "model": "gemini:gemini-3.5-flash-lite",
+    "runs": 1,
+    "task_success": 1,
+    "task_success_rate": 1,
+    "constraint_violations": 0,
+    "harness_errors": 0,
+    "avg_tool_calls": 4,
+    "avg_turn_latency_ms": 4904,
+    "p95_turn_latency_ms": 6297,
+    "avg_task_latency_ms": 14713,
+    "input_tokens": 32356,
+    "output_tokens": 342,
+    "est_cost_usd": 0.0106,
+    "price_per_million_usd": {
+      "input": 0.3,
+      "output": 2.5
+    }
+  },
+  "results": [
+    {
+      "id": 27,
+      "text": "a dessert under 150",
+      "city": "Delhi",
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "success": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true,
+        "order_placed": true
+      },
+      "violations": [],
+      "notes": [],
+      "order": {
+        "total_inr": 135,
+        "items": [
+          {
+            "dish_id": "D2163",
+            "name": "Gulab Jamun (Special)",
+            "quantity": 1
+          }
+        ],
+        "address": "Delhi city centre"
+      },
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "assistant": "Here are a couple of delicious dessert options under ₹150 (delivered):\n\n- **Gulab Jamun** from Dosa Co 87 – ₹135 delivered (32 min)\n- **Fruit Custard (Large)** from Sweet Co 111 – ₹135 delivered (38 min)\n\nWould you like me to add one of these to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true
+            }
+          ],
+          "ms": 6297,
+          "inputTokens": 8143,
+          "outputTokens": 119
+        },
+        {
+          "user": "Go with your top suggestion, one portion please.",
+          "assistant": "**Gulab Jamun (Special)** from Dosa Co 87  \n- **Total:** ₹135 (including GST and delivery)  \n- **ETA:** 32 minutes  \n- **Delivering to:** Delhi city centre, Delhi  \n\nShall I confirm and place this order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true
+            },
+            {
+              "name": "preview_order",
+              "ok": true
+            }
+          ],
+          "ms": 4876,
+          "inputTokens": 13765,
+          "outputTokens": 102
+        },
+        {
+          "user": "yes",
+          "assistant": "Your order has been placed successfully! \n\n- **Order ID:** `f4222adf-5f4f-4d11-9399-d2968fa32407`\n- **Total:** ₹135\n- **Estimated delivery:** 32 minutes\n\nYou can track your order status anytime. Enjoy your dessert!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true
+            }
+          ],
+          "ms": 3540,
+          "inputTokens": 10448,
+          "outputTokens": 121
+        }
+      ],
+      "toolCalls": 4,
+      "totalMs": 14713,
+      "inputTokens": 32356,
+      "outputTokens": 342,
+      "model": "gemini:gemini-3.5-flash-lite"
+    }
+  ]
+}

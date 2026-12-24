@@ -5,7 +5,7 @@ import { db, type Db, type Tx } from "../db/client.js";
 import { cartItems, carts, dishes, restaurants, users, type Cart, type Dish, type Restaurant, type User } from "../db/schema.js";
 import { DomainError } from "./errors.js";
 import { etaMinutes } from "./eta.js";
-import { assertOrderable, constraintsFor, dishViolations, tightenCartLimits, unverifiableWarning, type CartLimits, type Limits } from "./guard.js";
+import { assertOrderable, chatLimitsFrom, chatLimitsOf, clientLimitsOf, combineLimits, constraintsFor, dishViolations, limitsOf, tightenCartLimits, unverifiableWarning, type CartLimits, type Limits } from "./guard.js";
 import { takesOrders } from "./hours.js";
 import { priceLines, reconfirmReasons } from "./pricing.js";
 import { dishSummary, restaurantSummary, userPoint } from "./search.js";
@@ -69,14 +69,12 @@ export function lineViolations(d: Dish, owner: User, cartLimits: CartLimits, eat
   });
 }
 
-export const limitsOf = (c: Cart | null | undefined): CartLimits => ({
-  dietOverride: c?.dietOverride ?? null,
-  extraAllergens: c?.extraAllergens ?? [],
-  extraCustomAllergens: c?.extraCustomAllergens ?? [],
-  budgetInr: c?.budgetInr ?? null,
-});
+export { limitsOf };
 
-/** Empties the cart and drops its per-order limits. Bumps the version, so old confirmation ids die. */
+/**
+ * Empties the cart and drops the limits an MCP client set on it. The chat's limits stay: they belong to the
+ * chat, and Genie replaces them on its next turn. Bumps the version, so old confirmation ids die.
+ */
 export async function resetCart(tx: Tx, userId: string): Promise<void> {
   await tx.delete(cartItems).where(eq(cartItems.userId, userId));
   await tx.update(carts).set({
@@ -144,8 +142,8 @@ export async function addToCart(user: User, input: AddInput, now = clockNow()) {
   await db.transaction(async (tx) => {
     const cart = await lockCart(tx, user.id);
     const { d, r } = await findDish(tx, input.dish_id);
-    const newLimits = tightenCartLimits(limitsOf(cart), input.limits);
-    assertOrderable(d, r, user, constraintsFor(user, newLimits), now);
+    const newLimits = tightenCartLimits(clientLimitsOf(cart), input.limits); // stored: the client's own set only
+    assertOrderable(d, r, user, constraintsFor(user, combineLimits(newLimits, chatLimitsOf(cart))), now);
 
     if (cart.restaurantId && cart.restaurantId !== r.id) {
       const [current] = await tx.select({ name: restaurants.name }).from(restaurants).where(eq(restaurants.id, cart.restaurantId));
@@ -180,7 +178,7 @@ export async function updateCartItem(user: User, input: UpdateInput, now = clock
     if (!existing) {
       throw new DomainError("CART_ITEM_NOT_FOUND", `${dishId} is not in the cart.`, "Call view_cart to see what is in it, or add_to_cart to add a new dish.");
     }
-    const newLimits = tightenCartLimits(limitsOf(cart), input.limits);
+    const newLimits = tightenCartLimits(clientLimitsOf(cart), input.limits); // stored: the client's own set only
     if (input.quantity === 0) {
       await tx.delete(cartItems).where(and(eq(cartItems.userId, user.id), eq(cartItems.dishId, dishId)));
       const left = await tx.select({ id: cartItems.dishId }).from(cartItems).where(eq(cartItems.userId, user.id));
@@ -192,7 +190,7 @@ export async function updateCartItem(user: User, input: UpdateInput, now = clock
       if (input.quantity > existing.quantity) {
         const { d, r } = await findDish(tx, dishId);
         const members = await loadEaters(tx, [existing]);
-        assertLineOrderable(d, r, user, newLimits, eatersOf(existing, user, members), now);
+        assertLineOrderable(d, r, user, combineLimits(newLimits, chatLimitsOf(cart)), eatersOf(existing, user, members), now);
       }
       await tx.update(cartItems).set({ quantity: input.quantity }).where(and(eq(cartItems.userId, user.id), eq(cartItems.dishId, dishId)));
     }
@@ -202,17 +200,20 @@ export async function updateCartItem(user: User, input: UpdateInput, now = clock
 }
 
 /**
- * Tightens this order's limits without changing the items: used for limits the user stated in chat,
- * so they hold for every later cart change, including the web app's + Add (which bypasses the model).
- * Existing lines that now break a limit show as cart issues, and preview refuses them.
+ * Replaces the current chat's limits (Genie does this at the start of every turn; the web app with every + Add,
+ * stepper change, New chat and Veg only switch). They never touch the limits an MCP client set, and checks
+ * always combine both with the profile, so nothing here can loosen anything. Any real change bumps the cart
+ * version, so a preview made under the old limits is stale; setting the same limits again changes nothing.
  */
-export async function applyOrderLimits(userId: string, limits: Limits): Promise<void> {
+export async function setChatLimits(userId: string, limits: Limits): Promise<void> {
   await db.transaction(async (tx) => {
     const cart = await lockCart(tx, userId);
-    const before = limitsOf(cart);
-    const after = tightenCartLimits(before, limits);
-    if (JSON.stringify(after) === JSON.stringify(before)) return; // nothing new: keep the version (and any preview) valid
-    await tx.update(carts).set({ ...after, version: sql`${carts.version} + 1`, updatedAt: new Date() }).where(eq(carts.userId, userId));
+    const next = chatLimitsFrom(limits);
+    if (JSON.stringify(next) === JSON.stringify(chatLimitsOf(cart))) return;
+    await tx.update(carts).set({
+      chatDiet: next.dietOverride, chatAllergens: next.extraAllergens, chatCustomAllergens: next.extraCustomAllergens, chatBudgetInr: next.budgetInr,
+      version: sql`${carts.version} + 1`, updatedAt: new Date(),
+    }).where(eq(carts.userId, userId));
   });
 }
 

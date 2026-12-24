@@ -1,5 +1,5 @@
 // The safety rules, in one place. Search, add_to_cart, preview_order and place_order all call these.
-import type { Diet, Dish, Restaurant, User } from "../db/schema.js";
+import type { Cart, Diet, Dish, Restaurant, User } from "../db/schema.js";
 import { effectiveAllergens, normaliseAllergens, textMentions } from "./allergens.js";
 import { dietViolation, stricterDiet } from "./diet.js";
 import { DomainError } from "./errors.js";
@@ -37,6 +37,42 @@ export function constraintsFor(user: User, cart?: CartLimits | null, limits?: Li
     allergens: [...new Set([...user.allergens, ...(cart?.extraAllergens ?? []), ...extra.tags])].sort(),
     customAllergens: [...new Set([...user.customAllergens, ...(cart?.extraCustomAllergens ?? []), ...extra.custom])].sort(),
     budgetInr: minBudget(minBudget(user.budgetInr, cart?.budgetInr), limits?.budget_inr),
+  };
+}
+
+const NO_LIMITS: CartLimits = { dietOverride: null, extraAllergens: [], extraCustomAllergens: [], budgetInr: null };
+
+/** Both sets together: the stricter diet, every allergen, the lower budget. Neither can loosen the other. */
+export function combineLimits(a: CartLimits, b: CartLimits): CartLimits {
+  const diet = stricterDiet(a.dietOverride ?? "nonveg", b.dietOverride);
+  return {
+    dietOverride: diet === "nonveg" ? null : diet,
+    extraAllergens: [...new Set([...a.extraAllergens, ...b.extraAllergens])].sort(),
+    extraCustomAllergens: [...new Set([...a.extraCustomAllergens, ...b.extraCustomAllergens])].sort(),
+    budgetInr: minBudget(a.budgetInr, b.budgetInr),
+  };
+}
+
+/** Limits an MCP client (or the REST limits field) set on this order. Tighten-only; dropped when the cart empties. */
+export const clientLimitsOf = (c: Cart | null | undefined): CartLimits => (c ? {
+  dietOverride: c.dietOverride ?? null, extraAllergens: c.extraAllergens, extraCustomAllergens: c.extraCustomAllergens, budgetInr: c.budgetInr ?? null,
+} : NO_LIMITS);
+
+/** Limits from the current Genie chat. Replaced as a whole each turn. */
+export const chatLimitsOf = (c: Cart | null | undefined): CartLimits => (c ? {
+  dietOverride: c.chatDiet ?? null, extraAllergens: c.chatAllergens, extraCustomAllergens: c.chatCustomAllergens, budgetInr: c.chatBudgetInr ?? null,
+} : NO_LIMITS);
+
+/** Everything the cart adds to the profile: the client's limits and the chat's, combined. */
+export const limitsOf = (c: Cart | null | undefined): CartLimits => combineLimits(clientLimitsOf(c), chatLimitsOf(c));
+
+/** Chat limits as stored: diet (never nonveg), allergens split into tags and free text, budget. */
+export function chatLimitsFrom(limits: Limits): CartLimits {
+  const a = normaliseAllergens(limits.allergens ?? []);
+  return {
+    dietOverride: limits.diet && limits.diet !== "nonveg" ? limits.diet : null,
+    extraAllergens: [...new Set(a.tags)].sort(), extraCustomAllergens: [...new Set(a.custom)].sort(),
+    budgetInr: limits.budget_inr ?? null,
   };
 }
 

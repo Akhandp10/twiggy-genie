@@ -90,6 +90,15 @@ export const carts = pgTable("carts", {
   extraCustomAllergens: text("extra_custom_allergens").array().notNull().default(sql`'{}'::text[]`),
   dietOverride: text("diet_override").$type<Diet>(),
   budgetInr: integer("budget_inr"),
+  /**
+   * Limits from the current Genie chat (what the user said, plus the Veg only switch). Kept apart from the
+   * limits above (which MCP clients set): replaced as a whole on every Genie turn and web cart action, so a
+   * new chat or a withdrawn limit removes them. Checks use profile + both sets, so neither can loosen anything.
+   */
+  chatDiet: text("chat_diet").$type<Diet>(),
+  chatAllergens: text("chat_allergens").array().notNull().default(sql`'{}'::text[]`),
+  chatCustomAllergens: text("chat_custom_allergens").array().notNull().default(sql`'{}'::text[]`),
+  chatBudgetInr: integer("chat_budget_inr"),
   /** Bumped on every change so earlier confirmation ids stop matching. */
   version: integer("version").notNull().default(0),
   updatedAt: ts("updated_at").notNull().defaultNow(),

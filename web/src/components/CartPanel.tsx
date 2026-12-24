@@ -1,7 +1,7 @@
 // The live cart: always the server's view, shared with the dish cards in the chat.
 // Ordering never happens here directly: "Review & place order" asks Genie for a real preview
 // (through the same MCP tools as any client), and only a preview the user confirms can be ordered.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { rupees, type Preview } from "../api";
 import type { CartApi } from "../hooks/useCart";
 import { Stepper, VegMark } from "./DishCards";
@@ -20,7 +20,7 @@ function CartIllustration() {
   );
 }
 
-export function CartPanel({ cart: api, genieBusy, preview, onAsk, onReview, onConfirm, onClose }: {
+export function CartPanel({ cart: api, genieBusy, preview, onAsk, onReview, onConfirm, onClose, limits }: {
   cart: CartApi;
   genieBusy: boolean;
   /** The preview waiting for the user's yes, if it still matches this cart. */
@@ -29,6 +29,8 @@ export function CartPanel({ cart: api, genieBusy, preview, onAsk, onReview, onCo
   onReview: () => void;
   onConfirm: () => void;
   onClose?: () => void;
+  /** This chat's limits as removable chips; shown even when the cart is empty. */
+  limits?: ReactNode;
 }) {
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const { cart } = api;
@@ -53,6 +55,7 @@ export function CartPanel({ cart: api, genieBusy, preview, onAsk, onReview, onCo
   return (
     <aside className="cart card" aria-label="Cart" aria-live="polite">
       {head}
+      {limits}
       {cart.items.length === 0 ? (
         <div className="cart-empty">
           <CartIllustration />

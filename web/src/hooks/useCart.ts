@@ -16,12 +16,15 @@ export interface CartApi {
   add: (dishId: string) => Promise<void>;
   setQty: (dishId: string, quantity: number) => Promise<void>;
   clear: () => Promise<void>;
+  /** Replaces the chat's limits on the server now (New chat, the Veg only switch). */
+  syncLimits: () => Promise<void>;
 }
 
 /**
  * `limits()` returns this chat's limits (diet, allergies and price cap the user stated, plus the Veg only
- * switch). They go with every + Add and stepper change, so these clicks obey them exactly like Genie's
- * own cart changes; the server only lets limits tighten the profile.
+ * switch). They go with every + Add and stepper change as chat_limits, replacing the chat's stored limits,
+ * so these clicks obey exactly what Genie obeys. The server combines them with the profile and any MCP
+ * client's limits, so they can never loosen anything.
  */
 export function useCart(refreshKey: number, limits: () => ChatLimits = () => ({})): CartApi {
   const [cart, setCart] = useState<Cart | null>(null);
@@ -57,10 +60,9 @@ export function useCart(refreshKey: number, limits: () => ChatLimits = () => ({}
 
   return {
     cart, loadError, pending, notice, refresh,
-    add: (dishId) => change(dishId, () => api<Cart>("/cart/items", { body: { dish_id: dishId, ...withLimits(limits()) } })),
-    setQty: (dishId, quantity) => change(dishId, () => api<Cart>(`/cart/items/${dishId}`, { method: "PATCH", body: { quantity, ...withLimits(limits()) } })),
+    add: (dishId) => change(dishId, () => api<Cart>("/cart/items", { body: { dish_id: dishId, chat_limits: limits() } })),
+    setQty: (dishId, quantity) => change(dishId, () => api<Cart>(`/cart/items/${dishId}`, { method: "PATCH", body: { quantity, chat_limits: limits() } })),
     clear: () => change("*", () => api<Cart>("/cart", { method: "DELETE" })),
+    syncLimits: () => load(api<Cart>("/cart/chat-limits", { method: "PUT", body: limits() })).catch(() => refresh()),
   };
 }
-
-const withLimits = (l: ChatLimits) => (l.diet || l.allergens?.length || l.budget_inr !== undefined ? { limits: l } : {});

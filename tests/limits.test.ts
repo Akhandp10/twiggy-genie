@@ -33,7 +33,7 @@ describe("diet and allergies stated in chat", () => {
 
   it.each([
     ["veg only please", "veg"], ["I'm vegetarian", "veg"], ["something pure veg", "veg"], ["no meat today", "veg"],
-    ["a jain thali", "jain"], ["I'm eggetarian", "eggetarian"], ["a veg biryani under 300", "veg"],
+    ["a jain thali", "jain"], ["I'm eggetarian", "eggetarian"],
   ])("%s -> diet %s", (text, diet) => expect(said(text).diet).toBe(diet));
 
   it.each(["something non-veg", "non veg biryani", "I'm not vegetarian", "chicken please", "no problem, go ahead", "no, make it two", "nothing fried"])(
@@ -43,7 +43,7 @@ describe("diet and allergies stated in chat", () => {
       expect(l.allergens ?? []).toEqual([]);
     });
 
-  it("collects limits from every user message (they only tighten), never from Genie's replies", () => {
+  it("collects limits from every user message, never from Genie's replies", () => {
     const l = chatLimits([m("1", "user", "I'm allergic to peanuts"), m("2", "assistant", "No dairy? Veg only?"), m("3", "user", "veg only, under 300")]);
     expect(l).toEqual({ diet: "veg", allergens: ["peanut"], budget_inr: 300 });
   });

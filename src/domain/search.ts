@@ -8,7 +8,7 @@ import { effectiveAllergens } from "./allergens.js";
 import { distanceKm, etaMinutes } from "./eta.js";
 import { stricterDiet } from "./diet.js";
 import { DomainError } from "./errors.js";
-import { constraintsFor, dishViolations, unverifiableWarning, type Constraints, type Limits } from "./guard.js";
+import { constraintsFor, dishViolations, limitsOf, unverifiableWarning, type Constraints, type Limits } from "./guard.js";
 import { formatHours, takesOrders } from "./hours.js";
 import { deliveredPriceForOne } from "./pricing.js";
 import { untrustedDescription } from "./untrusted.js";
@@ -68,9 +68,10 @@ export function dishSummary(d: Dish) {
   };
 }
 
+/** The limits the user's cart adds to the profile: an MCP client's and the current chat's. */
 export async function cartLimitsOf(userId: string) {
   const [cart] = await db.select().from(carts).where(eq(carts.userId, userId));
-  return cart ?? null;
+  return limitsOf(cart);
 }
 
 async function cityCatalogue(city: string) {

@@ -82,7 +82,7 @@ Next: add_to_cart with a dish_id.`,
     description: `Add a dish to the cart. quantity is ADDED to any quantity already in the cart (to set an exact number, use update_cart_item).
 A cart holds dishes from one restaurant; adding from another returns CART_RESTAURANT_CONFLICT and changes nothing: ask the user, then clear_cart if they agree.
 The server refuses dishes that break the diet or allergens (DIET_CONFLICT, ALLERGEN_CONFLICT, ALLERGEN_DATA_MISSING) or whose restaurant is marked closed (RESTAURANT_CLOSED; listed hours never close a restaurant).
-Optional limits tighten the profile for this order only ("no peanuts today", "under ₹300"); they stay on the cart until it is emptied or ordered.
+Optional limits tighten the profile for this order only ("no peanuts today", "under ₹300"); they stay on the cart until it is emptied or ordered, and nothing can loosen them.
 Returns the whole cart. Next: more add_to_cart, or preview_order when the user is done.`,
     inputSchema: lenient(I.AddToCartInput),
     outputSchema: O.CartOutput,

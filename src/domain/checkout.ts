@@ -12,7 +12,7 @@ import { carts, confirmations, groupOrders, orderItems, orders, users, type Cart
 import { assertLineOrderable, eatersOf, limitsOf, loadEaters, loadLines, lockCart, resetCart, type CartLine } from "./cart.js";
 import { DomainError } from "./errors.js";
 import { etaMinutes } from "./eta.js";
-import { constraintsFor, tightenCartLimits, unverifiableWarning } from "./guard.js";
+import { clientLimitsOf, constraintsFor, tightenCartLimits, unverifiableWarning } from "./guard.js";
 import { priceLines, reconfirmReasons } from "./pricing.js";
 import { userPoint } from "./search.js";
 import { orderView } from "./orders.js";
@@ -61,7 +61,7 @@ export async function previewOrder(authUser: User, input: PreviewInput = {}, now
     const user = await lockUser(tx, authUser.id); // fresh profile, not the one cached at login
     let cart = await lockCart(tx, user.id);
     if (input.budget_inr !== undefined) {
-      const tightened = tightenCartLimits(limitsOf(cart), { budget_inr: input.budget_inr });
+      const tightened = tightenCartLimits(clientLimitsOf(cart), { budget_inr: input.budget_inr });
       if (tightened.budgetInr !== cart.budgetInr) {
         [cart] = (await tx.update(carts).set({ budgetInr: tightened.budgetInr, version: sql`${carts.version} + 1`, updatedAt: now })
           .where(eq(carts.userId, user.id)).returning()) as [Cart];

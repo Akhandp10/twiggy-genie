@@ -45,11 +45,14 @@ function lookupExact(term: string): AllergenTag[] | undefined {
 
 /** Trailing words that only say "made of / kind of" the allergen before them: "wheat flour", "milk products". */
 const QUALIFIER = /\s+(flours?|products?|items?|based|nuts?|beans?|powder|sauce)$/;
+/** The same, written as one word: "cashewnut", "soyabeans". */
+const JOINED_QUALIFIER = /(nuts?|beans?)$/;
 
 function lookup(term: string): AllergenTag[] | undefined {
   return lookupExact(term)
     ?? lookupExact(term.replace(/\s+/g, "")) // "shell fish" -> "shellfish", "sea food" -> "seafood", "soy beans" -> "soybeans"
-    ?? (QUALIFIER.test(term) ? lookupExact(term.replace(QUALIFIER, "")) : undefined); // "cashew nuts" -> "cashew"
+    ?? (QUALIFIER.test(term) ? lookupExact(term.replace(QUALIFIER, "")) : undefined) // "cashew nuts" -> "cashew"
+    ?? (JOINED_QUALIFIER.test(term) && term.replace(JOINED_QUALIFIER, "").length >= 3 ? lookupExact(term.replace(JOINED_QUALIFIER, "")) : undefined); // "cashewnut" -> "cashew"
 }
 
 /** One field may hold several allergens: "peanuts, eggs", "peanuts and eggs", "nuts/dairy", "milk; soy & fish". */
@@ -59,10 +62,13 @@ const SEPARATORS = /\s*(?:,|;|\/|&|\+|\band\b|\bor\b)\s*/i;
  * Turns user-stated allergens into canonical tags. Anything we cannot map is kept (never dropped)
  * in `custom`, to be matched against dish names and reported as not fully verifiable.
  */
+/** Answers that mean "no allergy" on a form: "none", "nil", "n/a", "no allergies". */
+const NO_ALLERGY = /^\s*(?:none|nil|na|n\/a|nothing|no|no allerg(?:y|ies)|not applicable|-)\s*\.?\s*$/i;
+
 export function normaliseAllergens(inputs: readonly string[]): { tags: AllergenTag[]; custom: string[] } {
   const tags = new Set<AllergenTag>();
   const custom = new Set<string>();
-  for (const raw of inputs.flatMap((i) => i.split(SEPARATORS))) {
+  for (const raw of inputs.filter((i) => !NO_ALLERGY.test(i)).flatMap((i) => i.split(SEPARATORS))) {
     const term = clean(raw);
     if (!term) continue;
     const mapped = lookup(term);

@@ -144,7 +144,8 @@ describe("Genie confirmation gate", () => {
   it("a price the user stated in chat is enforced even when the model forgets it", async () => {
     await newUser(); // no profile budget
     await turn("a dessert under 150", [{ tool: "add_to_cart", input: { dish_id: FX.r2000 } }, { tool: "preview_order" }, { text: "₹2,000. Confirm?" }]);
-    const t = await turn("yes", [{ tool: "place_order", input: {} }, { text: "Placed." }]);
+    // The browser sends the whole chat; chat limits are read from it on every turn.
+    const t = await turn("yes", [{ tool: "place_order", input: {} }, { text: "Placed." }], [userMsg("a dessert under 150")]);
     expect(t.body).toContain("RECONFIRMATION_REQUIRED"); // over the ₹150 the user asked for: needs its own approval
     expect(await orderCount()).toBe(0);
   });
@@ -158,16 +159,60 @@ describe("Genie confirmation gate", () => {
     expect(await orderCount()).toBe(0);
   });
 
-  it("the 'Veg only' toggle is enforced on cart changes for a non-veg user", async () => {
+  it("the 'Veg only' toggle is enforced on cart changes for a non-veg user, and switching it off removes it", async () => {
     await newUser(undefined, "nonveg");
     const t = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added?" }], [], { prefs: { veg_only: true } });
     expect(t.body).toContain("DIET_CONFLICT");
-    // Switching it off later doesn't loosen this order: the limit stays on the cart until it is emptied or ordered.
-    const still = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added?" }]);
-    expect(still.body).toContain("DIET_CONFLICT");
-    await turn("empty my cart", [{ tool: "clear_cart" }, { text: "Emptied." }]);
-    const ok = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added." }]);
-    expect(ok.body).not.toContain("DIET_CONFLICT"); // a new order: the profile (non-veg) allows it
+    // Switched off: the veg limit it added is gone (the profile, non-veg, allows chicken). Was: still refused until the cart was emptied.
+    const ok = await turn("add the chicken bowl", [{ tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added." }], [], { prefs: { veg_only: false } });
+    expect(ok.body).not.toContain("DIET_CONFLICT");
+  });
+
+  it("a. 'veg only', then New chat: chicken is found and can be added (chat limits come from the current chat)", async () => {
+    await newUser(undefined, "nonveg");
+    await turn("veg only please", [{ tool: "search_restaurants", input: { query: "fixture" } }, { text: "Here are veg options. Which one?" }]);
+    // New chat: the browser sends only the new messages.
+    const t = await turn("show me chicken", [{ tool: "search_restaurants", input: { query: "fixture chicken" } }, { tool: "add_to_cart", input: { dish_id: FX.chicken } }, { text: "Added." }]);
+    expect(t.body).toContain("Fixture Chicken Bowl");
+    expect(t.body).not.toContain("DIET_CONFLICT");
+  });
+
+  it("a. 'veg biryani please' sets no diet, even if the model passes a veg limit to add_to_cart", async () => {
+    await newUser(undefined, "nonveg");
+    await turn("veg biryani please", [{ tool: "add_to_cart", input: { dish_id: FX.cheap, limits: { diet: "veg" } } }, { text: "Added." }]);
+    const t = await turn("show me chicken", [{ tool: "search_restaurants", input: { query: "fixture chicken" } }, { text: "Which one?" }]);
+    expect(t.body).toContain("Fixture Chicken Bowl");
+  });
+
+  it("a. limits set by an MCP client (or the REST limits field) are never loosened by chat limits", async () => {
+    await newUser(undefined, "nonveg");
+    const app = createApp();
+    const auth = { Authorization: `Bearer ${token}` };
+    expect((await request(app).post("/api/cart/items").set(auth).send({ dish_id: FX.cheap, limits: { allergens: ["peanuts"] } })).status).toBe(200);
+    await turn("hi", [{ text: "Hi! What would you like?" }]); // a chat with no limits
+    expect((await request(app).put("/api/cart/chat-limits").set(auth).send({})).status).toBe(200);
+    const add = await request(app).post("/api/cart/items").set(auth).send({ dish_id: FX.peanutDish, chat_limits: {} });
+    expect(add.body.error.code).toBe("ALLERGEN_CONFLICT");
+  });
+
+  it("f. removing an allergy waits for a yes, and that yes can't place an order", async () => {
+    await newUser(undefined, "nonveg");
+    const h1 = [userMsg("I'm allergic to peanuts")];
+    await turn("I'm allergic to peanuts", [{ text: "Noted." }]);
+    await turn("add the fixture khichdi", [{ tool: "add_to_cart", input: { dish_id: FX.cheap } }, { tool: "preview_order" }, { text: "₹ total. Confirm?" }], h1);
+    const h2 = [...h1, userMsg("remove my peanut allergy")];
+    const asked = await turn("remove my peanut allergy", [{ tool: "add_to_cart", input: { dish_id: FX.peanutDish } }, { text: "Should I remove it?" }], h1);
+    expect(asked.body).toContain("ALLERGEN_CONFLICT"); // still enforced until confirmed
+    const yes = await turn("yes", [{ tool: "place_order", input: {} }, { tool: "add_to_cart", input: { dish_id: FX.peanutDish } }, { text: "Removed." }], h2);
+    expect(yes.seenTools[0]).not.toContain("place_order"); // this "yes" answered the allergy question, not the preview
+    expect(await orderCount()).toBe(0);
+    expect(yes.body).not.toContain("ALLERGEN_CONFLICT");
+  });
+
+  it("d. an allergy with no tag (sesame) stated in chat is kept, with the existing warning", async () => {
+    await newUser(undefined, "nonveg");
+    const t = await turn("I'm allergic to sesame", [{ tool: "search_restaurants", input: { query: "fixture" } }, { text: "Which one?" }]);
+    expect(t.body).toMatch(/We can't fully verify \\"sesame\\"/);
   });
 
   it("an allergy stated in chat is enforced even when the model forgets it, and stays on the cart for + Add", async () => {
@@ -193,20 +238,25 @@ describe("Genie confirmation gate", () => {
     expect(add.body.error.code).toBe("DIET_CONFLICT");
   });
 
-  it("the Veg only switch also holds for + Add and the stepper, which send it as a limit; limits can't loosen", async () => {
+  it("the Veg only switch also holds for + Add and the stepper, which send it as chat limits; switching off removes it; nothing can loosen the profile", async () => {
     await newUser(undefined, "nonveg");
     const app = createApp();
     const auth = { Authorization: `Bearer ${token}` };
     expect((await request(app).post("/api/cart/items").set(auth).send({ dish_id: FX.chicken })).status).toBe(200);
     // switch on: raising the quantity of the non-veg line is refused
-    const up = await request(app).patch(`/api/cart/items/${FX.chicken}`).set(auth).send({ quantity: 2, limits: { diet: "veg" } });
+    const up = await request(app).patch(`/api/cart/items/${FX.chicken}`).set(auth).send({ quantity: 2, chat_limits: { diet: "veg" } });
     expect(up.body.error.code).toBe("DIET_CONFLICT");
-    const add = await request(app).post("/api/cart/items").set(auth).send({ dish_id: FX.eggDish, limits: { diet: "veg" } });
+    const add = await request(app).post("/api/cart/items").set(auth).send({ dish_id: FX.eggDish, chat_limits: { diet: "veg" } });
     expect(add.body.error.code).toBe("DIET_CONFLICT");
-    // a "limit" can never loosen the profile: there is no way to send a looser diet
+    // switch off: the page sends the chat limits without veg, and the change is allowed again
+    expect((await request(app).patch(`/api/cart/items/${FX.chicken}`).set(auth).send({ quantity: 2, chat_limits: {} })).status).toBe(200);
+    // nothing can loosen the profile: there is no way to send a looser diet
     await newUser(undefined, "veg");
-    const loosen = await request(app).post("/api/cart/items").set({ Authorization: `Bearer ${token}` }).send({ dish_id: FX.chicken, limits: { diet: "nonveg" } });
-    expect(loosen.status).toBe(400);
+    const veg = { Authorization: `Bearer ${token}` };
+    expect((await request(app).post("/api/cart/items").set(veg).send({ dish_id: FX.chicken, limits: { diet: "nonveg" } })).status).toBe(400);
+    expect((await request(app).post("/api/cart/items").set(veg).send({ dish_id: FX.chicken, chat_limits: { diet: "nonveg" } })).status).toBe(400);
+    expect((await request(app).put("/api/cart/chat-limits").set(veg).send({ diet: "nonveg" })).status).toBe(400);
+    expect((await request(app).post("/api/cart/items").set(veg).send({ dish_id: FX.chicken, chat_limits: {} })).body.error.code).toBe("DIET_CONFLICT");
   });
 
   it("found dishes but neither asked nor acted (eval #27): the reply gets a closing question", async () => {

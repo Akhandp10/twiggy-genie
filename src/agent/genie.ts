@@ -11,8 +11,8 @@ import { now as clockNow } from "../lib/clock.js";
 import { isApproval } from "./approval.js";
 import { decidePlaceAccess, loadGate, recordToolResult } from "./gate.js";
 import { FallbackModel, genieModel, llmSettings } from "./model.js";
-import { applyOrderLimits } from "../domain/cart.js";
-import { chatLimits, hasLimits, type ChatDiet, type ChatLimits } from "./limits.js";
+import { setChatLimits } from "../domain/cart.js";
+import { chatState } from "./limits.js";
 import { buildInstructions } from "./policy.js";
 
 export const MAX_STEPS = 8;
@@ -84,25 +84,16 @@ export interface ChatOptions {
   review?: boolean;
 }
 
-const DIET_RANK: Record<string, number> = { eggetarian: 1, veg: 2, jain: 3 };
-const stricterDiet = (a: unknown, b: ChatDiet | undefined) => ((DIET_RANK[String(a)] ?? 0) >= (b ? DIET_RANK[b]! : 0) ? a : b);
-
-/** Adds the chat's limits to a tool call's own: stricter diet, every allergen, the lower budget. Never loosens. */
-export function withChatLimits(tool: string, args: Record<string, unknown>, chat: ChatLimits): Record<string, unknown> {
-  if (!hasLimits(chat)) return args;
-  if (tool === "add_to_cart" || tool === "update_cart_item") {
-    const l = (args.limits ?? {}) as Record<string, unknown>;
-    const budget = Math.min(typeof l.budget_inr === "number" ? l.budget_inr : Infinity, chat.budget_inr ?? Infinity);
-    const diet = stricterDiet(l.diet, chat.diet);
-    const allergens = [...new Set([...((l.allergens as string[] | undefined) ?? []), ...(chat.allergens ?? [])])];
-    return { ...args, limits: { ...l, ...(diet ? { diet } : {}), ...(allergens.length ? { allergens } : {}), ...(Number.isFinite(budget) ? { budget_inr: budget } : {}) } };
-  }
-  if (tool === "search_restaurants") {
-    const diet = stricterDiet(args.diet, chat.diet);
-    const exclude = [...new Set([...((args.exclude_allergens as string[] | undefined) ?? []), ...(chat.allergens ?? [])])];
-    return { ...args, ...(diet ? { diet } : {}), ...(exclude.length ? { exclude_allergens: exclude } : {}) };
-  }
-  return args;
+/**
+ * Genie's limits come from the user's own words (chatState), stored as the chat's limits. A limits argument
+ * the model adds to a cart change would be saved as a client limit and outlive the chat ("veg biryani" read
+ * as a veg diet), so its diet and budget are dropped. Allergens the model passes are kept: tighter is safe.
+ */
+export function withoutModelLimits(tool: string, args: Record<string, unknown>): Record<string, unknown> {
+  if ((tool !== "add_to_cart" && tool !== "update_cart_item") || !args.limits) return args;
+  const { limits, ...others } = args;
+  const allergens = (limits as { allergens?: string[] }).allergens;
+  return allergens?.length ? { ...others, limits: { allergens } } : others;
 }
 
 const ACTS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "preview_order", "place_order", "cancel_order"]);
@@ -139,7 +130,7 @@ export function ensureNextStep<T extends { type: string }>(): TransformStream<T,
 }
 
 /** Builds the tools for one turn: MCP tools, each wrapped so results update the gate. */
-async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>, limits: ChatLimits) {
+async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typeof decidePlaceAccess>) {
   const { tools: defs } = await mcp.listTools();
   let placeCalls = 0;
   const tools: ToolSet = {};
@@ -148,8 +139,8 @@ async function gatedTools(mcp: MCPClient, userId: string, access: ReturnType<typ
       description: def.description ?? def.name,
       inputSchema: jsonSchema(allowNullOptionals(def.inputSchema as Json) as Parameters<typeof jsonSchema>[0]),
       execute: async (input) => {
-        // The user's own limits from this chat travel with every search and cart change, whatever the model sends.
-        let args = withChatLimits(def.name, dropNulls(input ?? {}) as Record<string, unknown>, limits);
+        // The chat's limits are already on the cart, so the server applies them to every search and cart change.
+        let args = withoutModelLimits(def.name, dropNulls(input ?? {}) as Record<string, unknown>);
         if (def.name === "place_order") {
           if (!access.allowed) return { isError: true, content: [{ type: "text", text: `Not allowed: ${access.reason} Show the preview and wait for the user to confirm.` }] };
           if (placeCalls++ > 0) return { isError: true, content: [{ type: "text", text: "Only one place_order attempt per turn. Ask the user and wait for their reply." }] };
@@ -173,12 +164,16 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
     protocolVersionDiscovery: false,
   });
   try {
-    const access = decidePlaceAccess(await loadGate(opts.userId), latestUserText(opts.messages));
-    // Limits stated in this chat (and the Veg only switch) go on the cart first, so the server enforces them
-    // on every later cart change: Genie's, and the web app's + Add and stepper, which bypass the model.
-    const limits = chatLimits(opts.messages, { vegOnly: opts.vegOnly });
-    if (hasLimits(limits)) await applyOrderLimits(opts.userId, limits);
-    const tools = await gatedTools(mcp, opts.userId, access, limits);
+    // This chat's limits (what the user said, and the Veg only switch), recomputed from the current chat and
+    // stored as the chat's limits before anything else, so the server enforces them on every search and cart
+    // change: Genie's, and the web app's + Add and stepper. A new chat, or a withdrawn limit, removes them.
+    const chat = chatState(opts.messages, { vegOnly: opts.vegOnly });
+    await setChatLimits(opts.userId, chat.limits);
+    // A "yes" that confirmed removing an allergy answered that question, not an order preview.
+    const access = chat.removedNow.length
+      ? { allowed: false as const, reason: "The user's latest message confirmed removing an allergy, not the order." }
+      : decidePlaceAccess(await loadGate(opts.userId), latestUserText(opts.messages));
+    const tools = await gatedTools(mcp, opts.userId, access);
     const [cart, recent] = (await Promise.all([
       mcp.callTool({ name: "view_cart", arguments: {} }),
       mcp.callTool({ name: "list_orders", arguments: {} }), // preference memory: what they ordered before
@@ -195,7 +190,7 @@ export async function runGenieTurn(opts: ChatOptions, res: Response): Promise<vo
 
     const result = streamText({
       model,
-      instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow(), forcePreview, vegOnly: opts.vegOnly }),
+      instructions: buildInstructions({ cartSummary: textOf(cart), recentOrders: textOf(recent), access, now: clockNow(), forcePreview, vegOnly: opts.vegOnly, chat }),
       messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       // Hide place_order from the model unless the gate allows it (the wrapper refuses anyway).

@@ -3,7 +3,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { loginLimits, signupLimit } from "./rate-limits.js";
 import { config } from "../config.js";
-import { addToCart, clearCart, updateCartItem, viewCart } from "../domain/cart.js";
+import { addToCart, clearCart, setChatLimits, updateCartItem, viewCart } from "../domain/cart.js";
 import { placeOrder, previewOrder } from "../domain/checkout.js";
 import { listCities } from "../domain/cities.js";
 import { cancelOrder, listOrders, orderEvents, orderView } from "../domain/orders.js";
@@ -67,11 +67,25 @@ api.get("/restaurants/:id/menu", requireUser, async (req, res) => {
 api.get("/cart", requireUser, async (_req, res) => {
   res.json(await viewCart(userOf(res)));
 });
+// The web app sends the current chat's limits (what the user said, plus the Veg only switch) as chat_limits
+// with every + Add and stepper change. They replace the chat's stored limits; `limits` (like an MCP client's)
+// only ever tighten. Either way the profile is never loosened: a diet like "nonveg" is refused with 400.
+async function withChatLimits(req: { body: unknown }, res: Parameters<typeof userOf>[0]) {
+  const { chat_limits, ...rest } = (req.body ?? {}) as Record<string, unknown>;
+  if (chat_limits !== undefined) await setChatLimits(userOf(res).id, S.OrderLimits.parse(chat_limits));
+  return rest;
+}
+api.put("/cart/chat-limits", requireUser, async (req, res) => {
+  await setChatLimits(userOf(res).id, S.OrderLimits.parse(req.body ?? {}));
+  res.json(await viewCart(userOf(res)));
+});
 api.post("/cart/items", requireUser, async (req, res) => {
-  res.json(await addToCart(userOf(res), S.AddToCartInput.parse(req.body)));
+  const body = S.AddToCartInput.parse(await withChatLimits(req, res));
+  res.json(await addToCart(userOf(res), body));
 });
 api.patch("/cart/items/:dishId", requireUser, async (req, res) => {
-  res.json(await updateCartItem(userOf(res), S.UpdateCartItemInput.parse({ ...req.body, dish_id: req.params.dishId })));
+  const body = S.UpdateCartItemInput.parse({ ...(await withChatLimits(req, res)), dish_id: req.params.dishId });
+  res.json(await updateCartItem(userOf(res), body));
 });
 api.delete("/cart", requireUser, async (_req, res) => {
   res.json(await clearCart(userOf(res)));

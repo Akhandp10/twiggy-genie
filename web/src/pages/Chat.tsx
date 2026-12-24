@@ -10,7 +10,8 @@ import { DishCards, dishesFrom } from "../components/DishCards";
 import { MicButton } from "../components/MicButton";
 import { ActivityStep, OrderCard, PreviewCard, ReconfirmCard, toolError, type ToolPart } from "../components/ToolParts";
 import { useCart } from "../hooks/useCart";
-import { chatLimits } from "../../../src/agent/limits";
+import { chatLimits, chatState } from "../../../src/agent/limits";
+import { LimitChips } from "../components/LimitChips";
 
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "preview_order"]);
 const SUGGESTIONS = [
@@ -109,6 +110,13 @@ export function ChatPage({ profile }: { profile: Profile }) {
   });
   const busy = status === "submitted" || status === "streaming";
   limitsRef.current = () => chatLimits(messages, { vegOnly: !strictDiet && vegOnly });
+  const said = chatState(messages); // the user's own words, for the chips (the switch is shown on its own)
+  // On load, and whenever the switch or New chat changes them, this chat's limits go to the server at once,
+  // not only at the next click or turn. Sending the same limits again changes nothing (a preview stays valid).
+  useEffect(() => {
+    void cart.syncLimits();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vegOnly, messages.length === 0]);
 
   // Persist the conversation locally; the server keeps no chat history (the cart is the source of truth).
   useEffect(() => { localStorage.setItem(storageKey(profile.id), JSON.stringify(messages.slice(-40))); }, [messages, profile.id]);
@@ -150,7 +158,8 @@ export function ChatPage({ profile }: { profile: Profile }) {
   const pick = (chip: string) => (chip === "Review my order" ? review() : send(chip));
 
   const panel = (onClose?: () => void) => (
-    <CartPanel cart={cart} genieBusy={busy} preview={preview} onAsk={send} onReview={review} onConfirm={() => send(APPROVE_TEXT)} onClose={onClose} />
+    <CartPanel cart={cart} genieBusy={busy} preview={preview} onAsk={send} onReview={review} onConfirm={() => send(APPROVE_TEXT)} onClose={onClose}
+      limits={<LimitChips said={said} switchOn={!strictDiet && vegOnly} busy={busy} onSend={send} onSwitchOff={() => setVegOnly(false)} />} />
   );
   const items = cart.cart?.item_count ?? 0;
 

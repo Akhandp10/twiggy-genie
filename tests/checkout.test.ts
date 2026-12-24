@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "../src/db/client.js";
 import { confirmations, dishes, orders } from "../src/db/schema.js";
-import { addToCart, updateCartItem, viewCart } from "../src/domain/cart.js";
+import { addToCart, clearCart, setChatLimits, updateCartItem, viewCart } from "../src/domain/cart.js";
 import { placeOrder, previewOrder } from "../src/domain/checkout.js";
 import { updateProfile } from "../src/domain/users.js";
 import { ensureFixtures, expectCode, FX, ist, makeUser, NOON, reloadUser, setRestaurantOpen } from "./helpers.js";
@@ -197,5 +197,40 @@ describe("budget and high-value second approval", () => {
     expect((await previewOrder(u, { budget_inr: 350 }, NOON)).needs_second_approval).toBe(true);
     const v = await readyCart("D0001", 1, { budget: 300 });
     expect((await previewOrder(v, { budget_inr: 5000 }, NOON)).applied_constraints.budget_inr).toBe(300);
+  });
+});
+
+describe("chat limits and previews", () => {
+  it("any change to the chat limits makes an old preview stale; setting the same limits again doesn't", async () => {
+    const u = await readyCart(FX.cheap);
+    await setChatLimits(u.id, { budget_inr: 900 });
+    const p = await previewOrder(u, {}, NOON);
+    await setChatLimits(u.id, {}); // withdrawn (looser chat limits): still a change, so the old preview is stale
+    await expectCode(placeOrder(u, { confirmation_id: p.confirmation_id }, NOON), "CONFIRMATION_STALE");
+
+    const v = await readyCart(FX.cheap);
+    await setChatLimits(v.id, { budget_inr: 900 });
+    const q = await previewOrder(v, {}, NOON);
+    await setChatLimits(v.id, { budget_inr: 900 }); // the same limits again (every Genie turn does this): still valid
+    expect((await placeOrder(v, { confirmation_id: q.confirmation_id }, NOON)).status).toBe("PLACED");
+  });
+
+  it("chat limits are separate from cart limits: replacing them never drops a limit an MCP client set", async () => {
+    const u = await makeUser({ diet: "nonveg" });
+    await addToCart(u, { dish_id: FX.cheap, limits: { allergens: ["peanuts"], budget_inr: 400 } }, NOON);
+    await setChatLimits(u.id, { diet: "veg", allergens: ["dairy"], budget_inr: 300 });
+    await setChatLimits(u.id, {});
+    const c = await viewCart(u, NOON);
+    expect(c.active_constraints).toMatchObject({ diet: "nonveg", allergens: ["peanut"], budget_inr: 400 });
+    await expectCode(addToCart(u, { dish_id: FX.peanutDish }, NOON), "ALLERGEN_CONFLICT");
+  });
+
+  it("emptying the cart drops MCP-client limits but keeps the chat's (they belong to the chat)", async () => {
+    const u = await makeUser({ diet: "nonveg" });
+    await addToCart(u, { dish_id: FX.cheap, limits: { budget_inr: 400 } }, NOON);
+    await setChatLimits(u.id, { allergens: ["peanuts"] });
+    await clearCart(u, NOON);
+    const c = await viewCart(u, NOON);
+    expect(c.active_constraints).toMatchObject({ allergens: ["peanut"], budget_inr: null });
   });
 });
